@@ -182,10 +182,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/finance',
-            pageBuilder: (context, state) => buildMistTransitionPage(
-              key: state.pageKey,
-              child: const FinanceScreen(),
-            ),
+            pageBuilder: (context, state) {
+              final tabParam = state.uri.queryParameters['tab']?.toLowerCase();
+              final initialTab = switch (tabParam) {
+                'especies' => 1,
+                'nomina' => 2,
+                'liquidador' => 3,
+                _ => 0,
+              };
+              return buildMistTransitionPage(
+                key: state.pageKey,
+                child: FinanceScreen(
+                  initialTabIndex: initialTab,
+                  initialPondId: state.uri.queryParameters['pondId'],
+                  initialBatchId: state.uri.queryParameters['batchId'],
+                ),
+              );
+            },
           ),
           GoRoute(
             path: '/team',

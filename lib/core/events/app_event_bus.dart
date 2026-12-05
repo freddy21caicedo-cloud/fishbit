@@ -22,9 +22,10 @@ class DailyFeedingRecordedEvent extends AppDomainEvent {
   });
 }
 
-/// Evento disparado cuando se realiza una venta o cosecha
+/// Evento disparado cuando se realiza una venta o cosecha (parcial o total)
 class HarvestSaleRecordedEvent extends AppDomainEvent {
   final String loteId;
+  final String? estanqueId;
   final double biomasaVendidaKg;
   final double ingresoBruto;
   final double cogs;
@@ -32,10 +33,28 @@ class HarvestSaleRecordedEvent extends AppDomainEvent {
 
   HarvestSaleRecordedEvent({
     required this.loteId,
+    this.estanqueId,
     required this.biomasaVendidaKg,
     required this.ingresoBruto,
     required this.cogs,
     this.pecesVendidos = 0,
+  });
+}
+
+/// Evento disparado cuando se anula una venta y se revierten peces/biomasa al lote
+class HarvestSaleCancelledEvent extends AppDomainEvent {
+  final String loteId;
+  final String? estanqueId;
+  final double biomasaRestauradaKg;
+  final int pecesRestaurados;
+  final double cogsRestaurado;
+
+  HarvestSaleCancelledEvent({
+    required this.loteId,
+    this.estanqueId,
+    required this.biomasaRestauradaKg,
+    required this.pecesRestaurados,
+    this.cogsRestaurado = 0.0,
   });
 }
 

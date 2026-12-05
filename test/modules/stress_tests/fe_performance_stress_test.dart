@@ -18,6 +18,7 @@ import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_re
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/jornal_record.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/energy_bill.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/maintenance_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/pond_liquidation_report.dart';
 import 'package:fishbit_finance/modules/ica_compliance/presentation/providers/ica_compliance_provider.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/repositories/ica_compliance_repository.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
@@ -206,6 +207,12 @@ class FailingFinanceRepository implements FinanceRepository {
   Future<EnergyBill> recordEnergyBill(EnergyBill bill) async => bill;
   @override
   Future<MaintenanceRecord> recordMaintenance(MaintenanceRecord record) async => record;
+  @override
+  Future<List<PondLiquidationRecord>> fetchPondLiquidations(String empresaId, String unidadAcuicolaId) async => [];
+  @override
+  Future<PondLiquidationRecord> createPondLiquidation(PondLiquidationRecord record) async => record;
+  @override
+  Future<void> deletePondLiquidation(String recordId) async {}
 }
 
 // Mock failing ICA repository

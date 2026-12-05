@@ -24,7 +24,7 @@ void main() {
       biomasaPerdidaKg: 7.5,
     ));
 
-    await Future.delayed(const Duration(milliseconds: 50));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(receivedBio, isNotNull);
     expect(receivedBio!.pesoPromedioGramos, 500.0);
@@ -34,8 +34,39 @@ void main() {
     expect(receivedMort!.cantidadPecesMuertos, 15);
     expect(receivedMort!.biomasaPerdidaKg, 7.5);
 
+    HarvestSaleRecordedEvent? receivedSale;
+    HarvestSaleCancelledEvent? receivedCancel;
+    final sub3 = bus.on<HarvestSaleRecordedEvent>().listen((e) => receivedSale = e);
+    final sub4 = bus.on<HarvestSaleCancelledEvent>().listen((e) => receivedCancel = e);
+
+    bus.fire(HarvestSaleRecordedEvent(
+      loteId: 'lote-1',
+      estanqueId: 'est-1',
+      biomasaVendidaKg: 420.0,
+      ingresoBruto: 4620000.0,
+      cogs: 2100000.0,
+      pecesVendidos: 840,
+    ));
+
+    bus.fire(HarvestSaleCancelledEvent(
+      loteId: 'lote-1',
+      estanqueId: 'est-1',
+      biomasaRestauradaKg: 420.0,
+      pecesRestaurados: 840,
+      cogsRestaurado: 2100000.0,
+    ));
+
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(receivedSale, isNotNull);
+    expect(receivedSale!.pecesVendidos, 840);
+    expect(receivedCancel, isNotNull);
+    expect(receivedCancel!.biomasaRestauradaKg, 420.0);
+
     await sub1.cancel();
     await sub2.cancel();
+    await sub3.cancel();
+    await sub4.cancel();
     bus.dispose();
   });
 }

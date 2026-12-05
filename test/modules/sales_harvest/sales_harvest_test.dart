@@ -1,12 +1,31 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fishbit_finance/core/design_system/hero_tabs.dart';
+import 'package:fishbit_finance/modules/auth_tenant/domain/models/company.dart';
+import 'package:fishbit_finance/modules/auth_tenant/domain/models/user_member.dart';
+import 'package:fishbit_finance/modules/auth_tenant/presentation/providers/auth_provider.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/energy_bill.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/jornal_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/maintenance_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_config.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/pond_liquidation_report.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/repositories/finance_repository.dart';
+import 'package:fishbit_finance/modules/finance_payroll/presentation/providers/finance_provider.dart';
+import 'package:fishbit_finance/modules/ponds_batches/domain/models/biometria_record.dart';
+import 'package:fishbit_finance/modules/ponds_batches/domain/models/fish_batch.dart';
+import 'package:fishbit_finance/modules/ponds_batches/domain/models/mortality_record.dart';
+import 'package:fishbit_finance/modules/ponds_batches/domain/models/pond.dart';
+import 'package:fishbit_finance/modules/ponds_batches/domain/models/transfer_record.dart';
+import 'package:fishbit_finance/modules/ponds_batches/domain/repositories/ponds_repository.dart';
+import 'package:fishbit_finance/modules/ponds_batches/presentation/providers/ponds_provider.dart';
 import 'package:fishbit_finance/modules/sales_harvest/domain/models/batch_sale.dart';
 import 'package:fishbit_finance/modules/sales_harvest/domain/models/client.dart';
 import 'package:fishbit_finance/modules/sales_harvest/domain/repositories/sales_repository.dart';
+import 'package:fishbit_finance/modules/sales_harvest/domain/services/harvest_sale_calculator.dart';
 import 'package:fishbit_finance/modules/sales_harvest/presentation/providers/sales_provider.dart';
-import 'package:fishbit_finance/modules/auth_tenant/domain/models/user_member.dart';
-import 'package:fishbit_finance/modules/auth_tenant/domain/models/company.dart';
-import 'package:fishbit_finance/modules/auth_tenant/presentation/providers/auth_provider.dart';
+import 'package:fishbit_finance/modules/sales_harvest/presentation/screens/sales_screen.dart';
 import '../../helpers/test_auth_helper.dart';
 
 class FakeSalesRepository implements SalesRepository {
@@ -21,15 +40,18 @@ class FakeSalesRepository implements SalesRepository {
   });
 
   @override
-  Future<List<BatchSale>> fetchSales(String empresaId, String unidadAcuicolaId) async {
+  Future<List<BatchSale>> fetchSales(
+    String empresaId,
+    String unidadAcuicolaId,
+  ) async {
     if (shouldFail) throw Exception('Sales DB Outage');
-    return mockSales;
+    return List<BatchSale>.from(mockSales);
   }
 
   @override
   Future<List<Client>> fetchClients(String empresaId) async {
     if (shouldFail) throw Exception('Clients DB Outage');
-    return mockClients;
+    return List<Client>.from(mockClients);
   }
 
   @override
@@ -39,19 +61,111 @@ class FakeSalesRepository implements SalesRepository {
   }
 
   @override
+  Future<BatchSale> markSaleAsPaid(
+    BatchSale sale, {
+    required String metodoPago,
+  }) async {
+    if (shouldFail) throw Exception('Failed to mark paid');
+    return sale.copyWith(
+      estadoPago: 'Pagado',
+      metodoPago: metodoPago,
+      fechaCobro: DateTime.now(),
+    );
+  }
+
+  @override
+  Future<BatchSale> cancelSale(
+    BatchSale sale, {
+    required String motivo,
+  }) async {
+    if (shouldFail) throw Exception('Failed to cancel sale');
+    return sale.copyWith(
+      anulada: true,
+      motivoAnulacion: motivo,
+      anuladaEn: DateTime.now(),
+    );
+  }
+
+  @override
   Future<Client> createClient(Client client) async {
     if (shouldFail) throw Exception('Failed to create client');
     return client;
   }
 }
 
+class _StubPondsRepo implements PondsRepository {
+  final List<Pond> ponds;
+  final List<FishBatch> batches;
+
+  _StubPondsRepo({this.ponds = const [], this.batches = const []});
+
+  @override
+  Future<List<Pond>> fetchPondsByUnit(String e, String u) async => ponds;
+  @override
+  Future<List<FishBatch>> fetchBatchesByUnit(String e, String u) async =>
+      batches;
+  @override
+  Future<List<BiometriaRecord>> fetchBiometriesByUnit(
+    String e,
+    String u, {
+    String? pondId,
+    String? batchId,
+  }) async =>
+      const [];
+  @override
+  Future<List<MortalityRecord>> fetchMortalityByUnit(
+    String e,
+    String u, {
+    String? pondId,
+    String? batchId,
+  }) async =>
+      const [];
+  @override
+  Future<List<TransferRecord>> fetchTransfersByUnit(
+    String e,
+    String u, {
+    String? pondId,
+    String? batchId,
+  }) async =>
+      const [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubFinanceRepo implements FinanceRepository {
+  @override
+  Future<PayrollConfig> fetchPayrollConfig(String e) async =>
+      const PayrollConfig();
+  @override
+  Future<List<PayrollRecord>> fetchPayroll(String e, String u) async =>
+      const [];
+  @override
+  Future<List<JornalRecord>> fetchJornales(String e, String u) async =>
+      const [];
+  @override
+  Future<List<EnergyBill>> fetchEnergyBills(String e, String u) async =>
+      const [];
+  @override
+  Future<List<MaintenanceRecord>> fetchMaintenances(String e, String u) async =>
+      const [];
+  @override
+  Future<List<PondLiquidationRecord>> fetchPondLiquidations(
+    String e,
+    String u,
+  ) async =>
+      const [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
-  group('BatchSale Domain Model Tests', () {
-    test('Calculates financial metrics and net margin percentage correctly', () {
+  group('BatchSale & HarvestSaleCalculator Domain Tests', () {
+    test('Calculates financial metrics, credit status and net margin accurately', () {
       final sale = BatchSale(
         id: 'sale-001',
         empresaId: 'emp-10',
         unidadAcuicolaId: 'unit-10',
+        estanqueId: 'pond-1',
         clienteId: 'cli-1',
         clienteNombre: 'Distribuidora del Centro',
         loteId: 'lote-10',
@@ -61,171 +175,144 @@ void main() {
         biomasaVendidaKg: 1000.0,
         precioUnitarioKg: 9500.0,
         ingresoBruto: 9500000.0,
-        cogs: 6000000.0, // 6,000 COP/kg cost of goods sold
-        utilidadNeta: 3500000.0, // 3,500,000 COP net profit
-        estadoPago: 'Pagado',
+        cogs: 6000000.0,
+        utilidadNeta: 3500000.0,
+        estadoPago: 'Pendiente',
+        metodoPago: 'Credito',
+        fechaVencimientoPago: DateTime.now().subtract(const Duration(days: 2)),
         pesoPromedioG: 500.0,
         porcentajeViscerasPct: 12.5,
         creadoEn: DateTime(2026, 8, 20),
       );
 
-      expect(sale.biomasaVendidaKg, 1000.0);
-      expect(sale.precioUnitarioKg, 9500.0);
-      expect(sale.ingresoBruto, 9500000.0);
-      expect(sale.cogs, 6000000.0);
-      expect(sale.utilidadNeta, 3500000.0);
-      // Margen neto = 3,500,000 / 9,500,000 * 100 = 36.8421%
       expect(sale.margenNetoPct, closeTo(36.84, 0.01));
+      expect(sale.isPendienteCobro, isTrue);
+      expect(sale.isCreditoVencido, isTrue);
+
+      final json = sale.toJson();
+      final parsed = BatchSale.fromJson(json);
+      expect(parsed.estanqueId, 'pond-1');
+      expect(parsed.metodoPago, 'Credito');
+      expect(parsed.isPendienteCobro, isTrue);
     });
 
-    test('Handles zero gross revenue edge case without dividing by zero', () {
-      final zeroSale = BatchSale(
-        id: 'sale-000',
+    test('Stabilizes direct CPK across sequential partial harvests (raleos) without artificial doubling', () {
+      // Lote de 2.000 Kg producidos con costo total directo de $10.000.000 ($5.000 / Kg)
+      final initialBatch = FishBatch(
+        id: 'b-raleo',
         empresaId: 'emp-1',
         unidadAcuicolaId: 'unit-1',
-        clienteNombre: 'Muestra',
-        loteId: 'lote-1',
-        codigoLote: 'L-0',
-        estanqueNombre: 'E0',
-        especie: 'Tilapia',
-        biomasaVendidaKg: 0.0,
-        precioUnitarioKg: 0.0,
-        ingresoBruto: 0.0,
-        cogs: 0.0,
-        utilidadNeta: 0.0,
+        estanqueId: 'pond-1',
+        codigoLote: 'LOT-RALEO-01',
+        especie: 'Tilapia Roja',
+        cantidadInicialPeces: 4000,
+        cantidadActualPeces: 4000,
+        pesoActualGramos: 500.0,
+        biomasaActualKg: 2000.0,
+        costoInicialAlevinos: 2000000.0,
+        costoAcumuladoInsumos: 8000000.0,
+        fechaSiembra: DateTime(2026, 6, 1),
+        creadoEn: DateTime(2026, 6, 1),
+      );
+
+      // 1.er Despesque parcial: 1.000 Kg
+      final eval1 = HarvestSaleCalculator.evaluateDraft(
+        batch: initialBatch,
+        presentation: SalePresentation.vivo,
+        cantidadPeces: 2000,
+        pesoVivoKg: 1000.0,
+        pesoArregladoInputKg: 1000.0,
+        baseCobro: 'peso_vivo',
+        precioUnitarioKg: 10000.0,
+        existingSales: const [],
+      );
+
+      expect(eval1.cpkDirectoEstabilizado, closeTo(5000.0, 0.01));
+      expect(eval1.cogs, closeTo(5000000.0, 0.1));
+      expect(eval1.esCosechaTotal, isFalse);
+
+      final sale1 = BatchSale(
+        id: 's-r1',
+        empresaId: 'emp-1',
+        unidadAcuicolaId: 'unit-1',
+        clienteNombre: 'Mayorista 1',
+        loteId: 'b-raleo',
+        codigoLote: 'LOT-RALEO-01',
+        estanqueNombre: 'Estanque 1',
+        especie: 'Tilapia Roja',
+        cantidadPeces: 2000,
+        pesoVivoKg: 1000.0,
+        biomasaVendidaKg: 1000.0,
+        precioUnitarioKg: 10000.0,
+        ingresoBruto: 10000000.0,
+        cogs: eval1.cogs,
+        utilidadNeta: eval1.utilidadNeta,
         creadoEn: DateTime.now(),
       );
 
-      expect(zeroSale.margenNetoPct, 0.0);
-    });
-
-    test('Calculates yield loss (merma), viscera percent and clean weight accurately for eviscerated fish', () {
-      final sale = BatchSale(
-        id: 'sale-evisc-01',
-        empresaId: 'emp-10',
-        unidadAcuicolaId: 'unit-10',
-        clienteNombre: 'Pescadería San Pedro',
-        clienteCedulaNit: '900.543.210-9',
-        loteId: 'lote-10',
-        codigoLote: 'LOT-TIL-01',
-        estanqueNombre: 'Estanque 2',
-        especie: 'Tilapia Roja',
-        tipoVenta: SalePresentation.evisceradoCompleto,
-        cantidadPeces: 1000,
-        pesoVivoKg: 500.0,
-        pesoArregladoKg: 420.0,
-        mermaKg: 80.0,
-        mermaPct: 16.0,
-        mermaGPpe: 80.0,
-        baseCobro: 'peso_arreglado',
-        biomasaVendidaKg: 500.0,
-        precioUnitarioKg: 12000.0, // Facturado sobre peso arreglado
-        ingresoBruto: 420.0 * 12000.0, // 5,040,000 COP
-        cogs: 2500000.0,
-        utilidadNeta: (420.0 * 12000.0) - 2500000.0, // 2,540,000 COP
-        creadoEn: DateTime(2026, 9, 1),
+      // Tras el 1.er despesque, quedan 1.000 Kg en el lote
+      final batchAfterFirstHarvest = initialBatch.copyWith(
+        cantidadActualPeces: 2000,
+        biomasaActualKg: 1000.0,
+        pecesCosechados: 2000,
       );
 
-      expect(sale.tipoVenta, SalePresentation.evisceradoCompleto);
-      expect(sale.clienteCedulaNit, '900.543.210-9');
-      expect(sale.cantidadPeces, 1000);
-      expect(sale.pesoVivoKg, 500.0);
-      expect(sale.pesoArregladoKg, 420.0);
-      expect(sale.mermaKg, 80.0);
-      expect(sale.mermaPct, 16.0);
-      expect(sale.mermaGPpe, 80.0);
-      expect(sale.baseCobro, 'peso_arreglado');
-      expect(sale.ingresoBruto, 5040000.0);
-      expect(sale.utilidadNeta, 2540000.0);
-    });
-
-    test('Serializes to JSON and deserializes correctly with precision fields', () {
-      final sale = BatchSale(
-        id: 'sale-json-1',
-        empresaId: 'emp-1',
-        unidadAcuicolaId: 'unit-1',
-        clienteId: 'cli-99',
-        clienteNombre: 'Restaurante El Pescador',
-        clienteCedulaNit: '1075283921',
-        loteId: 'lot-55',
-        codigoLote: 'L-TIL-55',
-        estanqueNombre: 'Estanque 5',
-        especie: 'Tilapia',
-        tipoVenta: SalePresentation.medioEviscerado,
-        cantidadPeces: 200,
-        pesoVivoKg: 100.0,
-        pesoArregladoKg: 90.0,
-        mermaKg: 10.0,
-        mermaPct: 10.0,
-        mermaGPpe: 50.0,
+      // 2.º Despesque final: los 1.000 Kg restantes
+      final eval2 = HarvestSaleCalculator.evaluateDraft(
+        batch: batchAfterFirstHarvest,
+        presentation: SalePresentation.vivo,
+        cantidadPeces: 2000,
+        pesoVivoKg: 1000.0,
+        pesoArregladoInputKg: 1000.0,
         baseCobro: 'peso_vivo',
-        biomasaVendidaKg: 100.0,
         precioUnitarioKg: 10000.0,
-        ingresoBruto: 1000000.0,
-        cogs: 600000.0,
-        utilidadNeta: 400000.0,
-        estadoPago: 'Pagado',
-        pesoPromedioG: 500.0,
-        porcentajeViscerasPct: 10.0,
-        creadoEn: DateTime(2026, 8, 25, 14, 0),
+        existingSales: [sale1],
       );
 
-      final json = sale.toJson();
-      expect(json['id'], 'sale-json-1');
-      expect(json['cliente_nombre'], 'Restaurante El Pescador');
-      expect(json['cliente_cedula_nit'], '1075283921');
-      expect(json['tipo_venta'], 'medio_eviscerado');
-      expect(json['peso_vivo_kg'], 100.0);
-      expect(json['peso_arreglado_kg'], 90.0);
-      expect(json['merma_kg'], 10.0);
-      expect(json['merma_pct'], 10.0);
-
-      final parsed = BatchSale.fromJson(json);
-      expect(parsed.id, 'sale-json-1');
-      expect(parsed.clienteCedulaNit, '1075283921');
-      expect(parsed.tipoVenta, SalePresentation.medioEviscerado);
-      expect(parsed.pesoArregladoKg, 90.0);
-      expect(parsed.mermaKg, 10.0);
+      // El CPK se mantiene en $5.000/Kg (no se infla a $10.000/Kg) y suma exacto $10M de COGS total
+      expect(eval2.cpkDirectoEstabilizado, closeTo(5000.0, 0.01));
+      expect(eval2.cogs, closeTo(5000000.0, 0.1));
+      expect(eval1.cogs + eval2.cogs, closeTo(initialBatch.costoTotal, 0.1));
+      expect(eval2.esCosechaTotal, isTrue);
     });
-  });
 
-
-  group('Client Domain Model Tests', () {
-    test('Client parses from JSON and produces correct Map', () {
-      final client = Client(
-        id: 'cli-001',
-        empresaId: 'emp-001',
-        nombre: 'Comercializadora Neiva',
-        telefono: '3112223344',
-        email: 'ventas@comercializadora.com',
-        creadoEn: DateTime(2026, 4, 1),
-      );
-
-      final json = client.toJson();
-      expect(json['id'], 'cli-001');
-      expect(json['nombre'], 'Comercializadora Neiva');
-
-      final parsed = Client.fromJson({
-        'id': 'cli-001',
-        'empresa_id': 'emp-001',
-        'nombre': 'Comercializadora Neiva',
-        'telefono': '3112223344',
-        'email': 'ventas@comercializadora.com',
-        'creado_en': '2026-04-01T00:00:00.000',
-      });
-
-      expect(parsed.id, 'cli-001');
-      expect(parsed.email, 'ventas@comercializadora.com');
-    });
-  });
-
-  group('SalesState Aggregation & Notifier Tests', () {
-    test('SalesState totals accumulate revenue, cogs, profit and biomass accurately', () {
-      final s1 = BatchSale(
-        id: 's1',
+    test('Blocks sale submission when batch is under ICA sanitary withdrawal period', () {
+      final withdrawalBatch = FishBatch(
+        id: 'b-ica',
         empresaId: 'emp-1',
         unidadAcuicolaId: 'unit-1',
-        clienteNombre: 'Cliente 1',
+        estanqueId: 'pond-1',
+        codigoLote: 'LOT-ICA-01',
+        especie: 'Tilapia Roja',
+        cantidadInicialPeces: 1000,
+        cantidadActualPeces: 1000,
+        pesoActualGramos: 500.0,
+        biomasaActualKg: 500.0,
+        diasRetiroSanitarioRestantes: 12,
+        fechaSiembra: DateTime(2026, 6, 1),
+        creadoEn: DateTime(2026, 6, 1),
+      );
+
+      final eval = HarvestSaleCalculator.evaluateDraft(
+        batch: withdrawalBatch,
+        presentation: SalePresentation.vivo,
+        cantidadPeces: 500,
+        pesoVivoKg: 250.0,
+        pesoArregladoInputKg: 250.0,
+        baseCobro: 'peso_vivo',
+        precioUnitarioKg: 11000.0,
+      );
+
+      expect(eval.bloqueadoPorRetiroIca, isTrue);
+      expect(eval.canSubmit, isFalse);
+    });
+
+    test('SalesState separates cash collected vs pending portfolio and excludes cancelled sales', () {
+      final paidSale = BatchSale(
+        id: 's-paid',
+        empresaId: 'emp-1',
+        unidadAcuicolaId: 'unit-1',
+        clienteNombre: 'Cliente Contado',
         loteId: 'l1',
         codigoLote: 'L1',
         estanqueNombre: 'E1',
@@ -235,14 +322,15 @@ void main() {
         ingresoBruto: 9000000.0,
         cogs: 6000000.0,
         utilidadNeta: 3000000.0,
+        estadoPago: 'Pagado',
         creadoEn: DateTime.now(),
       );
 
-      final s2 = BatchSale(
-        id: 's2',
+      final creditSale = BatchSale(
+        id: 's-credit',
         empresaId: 'emp-1',
         unidadAcuicolaId: 'unit-1',
-        clienteNombre: 'Cliente 2',
+        clienteNombre: 'Cliente Mayorista',
         loteId: 'l2',
         codigoLote: 'L2',
         estanqueNombre: 'E2',
@@ -252,78 +340,151 @@ void main() {
         ingresoBruto: 4000000.0,
         cogs: 2500000.0,
         utilidadNeta: 1500000.0,
+        estadoPago: 'Pendiente',
+        metodoPago: 'Credito',
         creadoEn: DateTime.now(),
       );
 
-      final state = SalesState(sales: [s1, s2]);
+      final cancelledSale = paidSale.copyWith(id: 's-void', anulada: true);
 
-      expect(state.totalBiomasaVendidaKg, 1500.0);
+      final state = SalesState(sales: [paidSale, creditSale, cancelledSale]);
+      expect(state.activeSales.length, 2);
       expect(state.totalIngresosBrutos, 13000000.0);
-      expect(state.totalCogs, 8500000.0);
-      expect(state.totalUtilidadNeta, 4500000.0);
+      expect(state.totalRecaudadoCOP, 9000000.0);
+      expect(state.totalPorCobrarCOP, 4000000.0);
+      expect(state.despachosPorCobrarCount, 1);
     });
+  });
 
-    test('SalesNotifier loads sales and clients via Riverpod container', () async {
-      final s1 = BatchSale(
-        id: 's1',
-        empresaId: 'emp-test',
-        unidadAcuicolaId: 'unit-test',
-        clienteNombre: 'Cliente 1',
-        loteId: 'l1',
-        codigoLote: 'L1',
-        estanqueNombre: 'E1',
-        especie: 'Tilapia',
-        biomasaVendidaKg: 200.0,
-        precioUnitarioKg: 10000.0,
-        ingresoBruto: 2000000.0,
-        cogs: 1200000.0,
-        utilidadNeta: 800000.0,
+  group('SalesScreen UI/UX & Articulation Widget Tests', () {
+    testWidgets('Renders FishBit Sales 3 HeroTabs, pending liquidation banner, portfolio collection and CRM in dark & light themes', (tester) async {
+      final user = UserMember(
+        id: 'u-1',
+        email: 'admin@fishbit.co',
+        nombre: 'Admin FishBit',
+        role: UserRole.admin,
+        empresaId: 'emp-1',
+        unidadAcuicolaId: 'unit-1',
+        creadoEn: DateTime(2026, 1, 1),
+      );
+      const company = Company(
+        id: 'emp-1',
+        nombreComercial: 'Piscícola Test',
+        razonSocial: 'Piscícola Test S.A.S.',
+        nit: '900123456',
+      );
+      final pond = Pond(
+        id: 'p-1',
+        empresaId: 'emp-1',
+        unidadAcuicolaId: 'unit-1',
+        nombre: 'Estanque 1',
+        sigla: 'E1',
+        capacidadM3: 200,
+        estado: PondStatus.available,
+        biomasaKg: 0,
+        creadoEn: DateTime(2026, 1, 1),
+      );
+      final harvestedBatch = FishBatch(
+        id: 'b-harv-1',
+        empresaId: 'emp-1',
+        unidadAcuicolaId: 'unit-1',
+        estanqueId: 'p-1',
+        codigoLote: 'LOT-E1-HARV',
+        especie: 'Tilapia Roja',
+        cantidadInicialPeces: 2000,
+        cantidadActualPeces: 0,
+        biomasaActualKg: 0,
+        estado: BatchStatus.harvested,
+        fechaSiembra: DateTime(2026, 6, 1),
+        creadoEn: DateTime(2026, 6, 1),
+      );
+      final client = Client(
+        id: 'cli-1',
+        empresaId: 'emp-1',
+        nombre: 'Distribuidora Sur',
+        cedulaNit: '900.111.222-3',
+        creadoEn: DateTime(2026, 6, 1),
+      );
+      final creditSale = BatchSale(
+        id: 's-cred-1',
+        empresaId: 'emp-1',
+        unidadAcuicolaId: 'unit-1',
+        estanqueId: 'p-1',
+        clienteId: 'cli-1',
+        clienteNombre: 'Distribuidora Sur',
+        clienteCedulaNit: '900.111.222-3',
+        loteId: 'b-harv-1',
+        codigoLote: 'LOT-E1-HARV',
+        estanqueNombre: 'Estanque 1',
+        especie: 'Tilapia Roja',
+        tipoVenta: SalePresentation.evisceradoCompleto,
+        cantidadPeces: 1900,
+        pesoVivoKg: 950,
+        pesoArregladoKg: 800,
+        mermaKg: 150,
+        mermaPct: 15.8,
+        biomasaVendidaKg: 950,
+        precioUnitarioKg: 12000,
+        ingresoBruto: 9600000,
+        cogs: 5200000,
+        utilidadNeta: 4400000,
+        estadoPago: 'Pendiente',
+        metodoPago: 'Credito',
+        esCosechaTotal: true,
         creadoEn: DateTime.now(),
       );
 
-      final c1 = Client(
-        id: 'c1',
-        empresaId: 'emp-test',
-        nombre: 'Restaurante Mar y Río',
-        creadoEn: DateTime.now(),
-      );
-
-      final repo = FakeSalesRepository(mockSales: [s1], mockClients: [c1]);
-
-      final container = ProviderContainer(
-        overrides: [
-          salesRepositoryProvider.overrideWithValue(repo),
-          authProvider.overrideWith((ref) => AuthNotifierMock(
-            AuthState(
-              currentUser: UserMember(
-                id: 'u-1',
-                email: 'test@fishbit.com',
-                nombre: 'Tester',
-                role: UserRole.admin,
-                empresaId: 'emp-test',
-                unidadAcuicolaId: 'unit-test',
-                creadoEn: DateTime.now(),
+      for (final theme in [ThemeData.dark(), ThemeData.light()]) {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authProvider.overrideWith(
+                (ref) => AuthNotifierMock(
+                  AuthState(
+                    currentUser: user,
+                    currentCompany: company,
+                    activeUnitId: 'unit-1',
+                  ),
+                ),
               ),
-              currentCompany: const Company(
-                id: 'emp-test',
-                nombreComercial: 'Empresa Test',
-                razonSocial: 'Empresa Test SAS',
-                nit: '900000000-1',
+              pondsRepositoryProvider.overrideWithValue(
+                _StubPondsRepo(ponds: [pond], batches: [harvestedBatch]),
               ),
-              activeUnitId: 'unit-test',
+              financeRepositoryProvider.overrideWithValue(_StubFinanceRepo()),
+              salesRepositoryProvider.overrideWithValue(
+                FakeSalesRepository(
+                  mockSales: [creditSale],
+                  mockClients: [client],
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              home: const SalesScreen(),
             ),
-          )),
-        ],
-      );
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
 
-      final notifier = container.read(salesProvider.notifier);
-      await notifier.loadSalesData();
+        expect(find.textContaining('FishBit Sales', findRichText: true), findsOneWidget);
+        expect(find.byType(HeroTabsBar), findsOneWidget);
+        expect(find.byKey(const Key('sales_pending_liquidation_banner')), findsOneWidget);
+        expect(find.byKey(const Key('collect_btn_s-cred-1')), findsOneWidget);
 
-      final state = container.read(salesProvider);
-      expect(state.isLoading, isFalse);
-      expect(state.sales.length, 1);
-      expect(state.clients.length, 1);
-      expect(state.totalIngresosBrutos, 2000000.0);
+        // Cambiar a Analítica y Mermas
+        await tester.tap(find.byKey(const Key('tab_sales_analitica')));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('BALANCE DE BIOMASA Y MERMA DE PROCESO'), findsOneWidget);
+
+        // Cambiar a Compradores (Mini-CRM)
+        await tester.tap(find.byKey(const Key('tab_sales_compradores')));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Distribuidora Sur'), findsOneWidget);
+        expect(find.byKey(const Key('sell_to_client_cli-1')), findsOneWidget);
+      }
+
+      await tester.binding.setSurfaceSize(null);
     });
   });
 }

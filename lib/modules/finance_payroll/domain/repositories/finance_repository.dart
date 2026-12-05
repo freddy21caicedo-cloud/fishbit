@@ -3,6 +3,7 @@ import '../models/payroll_config.dart';
 import '../models/jornal_record.dart';
 import '../models/energy_bill.dart';
 import '../models/maintenance_record.dart';
+import '../models/pond_liquidation_report.dart';
 
 abstract class FinanceRepository {
   Future<List<PayrollRecord>> fetchPayroll(String empresaId, String unidadAcuicolaId);
@@ -21,6 +22,11 @@ abstract class FinanceRepository {
 
   Future<List<MaintenanceRecord>> fetchMaintenances(String empresaId, String unidadAcuicolaId);
   Future<MaintenanceRecord> recordMaintenance(MaintenanceRecord record);
+
+  Future<List<PondLiquidationRecord>> fetchPondLiquidations(
+    String empresaId,
+    String unidadAcuicolaId,
+  );
+  Future<PondLiquidationRecord> createPondLiquidation(PondLiquidationRecord record);
+  Future<void> deletePondLiquidation(String recordId);
 }
-
-

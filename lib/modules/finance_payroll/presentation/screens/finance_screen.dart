@@ -22,6 +22,7 @@ import 'package:fishbit_finance/modules/finance_payroll/presentation/dialogs/col
 import 'package:fishbit_finance/modules/finance_payroll/presentation/dialogs/registro_jornal_modal.dart';
 import 'package:fishbit_finance/modules/finance_payroll/presentation/dialogs/registro_nomina_equipo_modal.dart';
 import 'package:fishbit_finance/modules/finance_payroll/presentation/providers/finance_provider.dart';
+import 'package:fishbit_finance/modules/finance_payroll/presentation/widgets/pond_liquidator_view.dart';
 import 'package:fishbit_finance/modules/finance_payroll/presentation/widgets/species_price_card.dart';
 import 'package:fishbit_finance/modules/equipment_capex/presentation/providers/equipment_provider.dart';
 import 'package:fishbit_finance/modules/ponds_batches/domain/models/fish_batch.dart';
@@ -34,7 +35,16 @@ import 'package:fishbit_finance/modules/warehouse_inventory/presentation/provide
 
 /// Pantalla Principal del Módulo FishBit Finanzas
 class FinanceScreen extends ConsumerStatefulWidget {
-  const FinanceScreen({super.key});
+  final int initialTabIndex;
+  final String? initialPondId;
+  final String? initialBatchId;
+
+  const FinanceScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.initialPondId,
+    this.initialBatchId,
+  });
 
   @override
   ConsumerState<FinanceScreen> createState() => _FinanceScreenState();
@@ -48,8 +58,23 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 3),
+    );
     _tabController.addListener(_onTabChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant FinanceScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTabIndex != oldWidget.initialTabIndex) {
+      final target = widget.initialTabIndex.clamp(0, 3);
+      if (_tabController.index != target) {
+        _tabController.animateTo(target);
+      }
+    }
   }
 
   void _onTabChanged() {
@@ -188,6 +213,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                                 icon: Icons.payments_rounded,
                                 accentColor: AppColors.purpleAnalytics,
                               ),
+                              HeroTabItem(
+                                key: Key('tab_finanzas_liquidador'),
+                                label: 'Liquidador de Estanques',
+                                icon: Icons.fact_check_rounded,
+                                accentColor: AppColors.amberWarning,
+                              ),
                             ],
                           ),
                         ),
@@ -232,6 +263,12 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
                             filteredJornales,
                             filteredPayroll,
                             pondMap,
+                          ),
+                        3 => PondLiquidatorView(
+                            preciosPorEspecie: preciosPorEspecie,
+                            precioBaseMercado: precioBaseMercado,
+                            initialPondId: widget.initialPondId,
+                            initialBatchId: widget.initialBatchId,
                           ),
                         _ => const SizedBox.shrink(),
                       };

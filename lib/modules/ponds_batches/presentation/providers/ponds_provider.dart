@@ -65,6 +65,7 @@ class PondsNotifier extends StateNotifier<PondsState> {
   final Ref _ref;
   StreamSubscription<dynamic>? _feedingSub;
   StreamSubscription<dynamic>? _harvestSub;
+  StreamSubscription<dynamic>? _harvestCancelSub;
   StreamSubscription<dynamic>? _biometrySub;
   StreamSubscription<dynamic>? _mortalitySub;
 
@@ -87,6 +88,9 @@ class PondsNotifier extends StateNotifier<PondsState> {
     _harvestSub = eventBus.on<HarvestSaleRecordedEvent>().listen((event) {
       _handleHarvestSaleRecorded(event);
     });
+    _harvestCancelSub = eventBus.on<HarvestSaleCancelledEvent>().listen((event) {
+      _handleHarvestSaleCancelled(event);
+    });
     _biometrySub = eventBus.on<BiometryRecordedEvent>().listen((event) {
       _handleBiometryRecorded(event);
     });
@@ -99,6 +103,7 @@ class PondsNotifier extends StateNotifier<PondsState> {
   void dispose() {
     _feedingSub?.cancel();
     _harvestSub?.cancel();
+    _harvestCancelSub?.cancel();
     _biometrySub?.cancel();
     _mortalitySub?.cancel();
     super.dispose();
@@ -242,11 +247,142 @@ class PondsNotifier extends StateNotifier<PondsState> {
 
       state = state.copyWith(batches: updatedBatches, ponds: updatedPonds);
 
-      // Persistir en base de datos
-      _repository.updateBatch(updatedBatch);
-      if (targetPondUpdated != null) {
-        _repository.updatePond(targetPondUpdated!);
+      // Persistir en base de datos de forma resiliente
+      _safePersistHarvestSync(updatedBatch, targetPondUpdated);
+    }
+  }
+
+  Future<void> _safePersistHarvestSync(
+    FishBatch batch,
+    Pond? pond,
+  ) async {
+    try {
+      await _repository.updateBatch(batch);
+    } catch (_) {}
+    if (pond != null) {
+      try {
+        await _repository.updatePond(pond);
+      } catch (_) {}
+    }
+  }
+
+  void _handleHarvestSaleCancelled(HarvestSaleCancelledEvent event) {
+    final bIndex = state.batches.indexWhere((b) => b.id == event.loteId);
+    if (bIndex == -1) return;
+
+    final oldBatch = state.batches[bIndex];
+    final restoredBio = oldBatch.biomasaActualKg + event.biomasaRestauradaKg;
+    final int restoredFishDelta = event.pecesRestaurados > 0
+        ? event.pecesRestaurados
+        : (oldBatch.pesoActualGramos > 0
+            ? ((event.biomasaRestauradaKg * 1000.0) / oldBatch.pesoActualGramos).round()
+            : 0);
+    final int newFishCount = oldBatch.cantidadActualPeces + restoredFishDelta;
+    final int newHarvestedCount =
+        (oldBatch.pecesCosechados - restoredFishDelta).clamp(0, 9999999);
+
+    final updatedBatch = oldBatch.copyWith(
+      biomasaActualKg: restoredBio,
+      cantidadActualPeces: newFishCount,
+      pecesCosechados: newHarvestedCount,
+      estado: BatchStatus.active,
+    );
+
+    final updatedBatches = List<FishBatch>.from(state.batches);
+    updatedBatches[bIndex] = updatedBatch;
+
+    final activeBatchesInPond = updatedBatches
+        .where((b) =>
+            b.estanqueId == oldBatch.estanqueId &&
+            b.estado == BatchStatus.active)
+        .toList();
+    final totalBiomasaEstanque = activeBatchesInPond.fold<double>(
+      0.0,
+      (acc, b) => acc + b.biomasaActualKg,
+    );
+
+    Pond? targetPondUpdated;
+    final updatedPonds = state.ponds.map((p) {
+      if (p.id == oldBatch.estanqueId) {
+        final up = p.copyWith(
+          biomasaKg: totalBiomasaEstanque,
+          estado: PondStatus.active,
+          especieActual:
+              p.especieActual.isNotEmpty ? p.especieActual : oldBatch.especie,
+          costoAcumuladoBiologico: p.costoAcumuladoBiologico + event.cogsRestaurado,
+        );
+        targetPondUpdated = up;
+        return up;
       }
+      return p;
+    }).toList();
+
+    state = state.copyWith(batches: updatedBatches, ponds: updatedPonds);
+
+    _safePersistHarvestSync(updatedBatch, targetPondUpdated);
+  }
+
+  /// Cierra definitivamente un lote desde el Liquidador de Estanques (conciliando peces fantasma)
+  /// y libera el estanque a estado Disponible si no quedan otros lotes activos en policultivo.
+  Future<void> closeBatchFromLiquidation({
+    required String pondId,
+    String? batchId,
+  }) async {
+    final updatedBatches = List<FishBatch>.from(state.batches);
+    FishBatch? closedBatch;
+
+    for (int i = 0; i < updatedBatches.length; i++) {
+      final b = updatedBatches[i];
+      final matchesTarget = batchId != null && batchId.isNotEmpty
+          ? b.id == batchId
+          : (b.estanqueId == pondId && b.estado == BatchStatus.active);
+      if (matchesTarget && b.estado != BatchStatus.harvested) {
+        closedBatch = b.copyWith(
+          biomasaActualKg: 0.0,
+          cantidadActualPeces: 0,
+          estado: BatchStatus.harvested,
+        );
+        updatedBatches[i] = closedBatch;
+        if (batchId != null && batchId.isNotEmpty) break;
+      }
+    }
+
+    final remainingActiveInPond = updatedBatches
+        .where((b) => b.estanqueId == pondId && b.estado == BatchStatus.active)
+        .toList();
+    final hasActive = remainingActiveInPond.isNotEmpty;
+    final remainingBio = remainingActiveInPond.fold<double>(
+      0.0,
+      (acc, b) => acc + b.biomasaActualKg,
+    );
+    final remainingSpecies =
+        remainingActiveInPond.map((b) => b.especie).toSet().join(', ');
+
+    Pond? updatedPond;
+    final updatedPonds = state.ponds.map((p) {
+      if (p.id == pondId) {
+        updatedPond = p.copyWith(
+          biomasaKg: hasActive ? remainingBio : 0.0,
+          estado: hasActive ? PondStatus.active : PondStatus.available,
+          especieActual: hasActive ? remainingSpecies : '',
+          costoAcumuladoBiologico: hasActive ? p.costoAcumuladoBiologico : 0.0,
+        );
+        return updatedPond!;
+      }
+      return p;
+    }).toList();
+
+    state = state.copyWith(batches: updatedBatches, ponds: updatedPonds);
+
+    if (closedBatch != null) {
+      try {
+        await _repository.updateBatch(closedBatch);
+      } catch (_) {}
+    }
+    if (updatedPond != null) {
+      try {
+        await _repository.updatePond(updatedPond!);
+      } catch (_) {}
     }
   }
 

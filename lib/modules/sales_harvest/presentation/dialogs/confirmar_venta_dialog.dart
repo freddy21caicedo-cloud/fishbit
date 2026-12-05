@@ -1,50 +1,91 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fishbit_finance/core/design_system/app_colors.dart';
 import 'package:fishbit_finance/core/design_system/app_typography.dart';
-import 'package:fishbit_finance/core/design_system/glass_container.dart';
+import 'package:fishbit_finance/core/design_system/glass_badge.dart';
 import 'package:fishbit_finance/core/design_system/glass_button.dart';
+import 'package:fishbit_finance/core/design_system/glass_container.dart';
 import 'package:fishbit_finance/core/utils/currency_formatters.dart';
 import 'package:fishbit_finance/modules/sales_harvest/domain/models/batch_sale.dart';
 
+/// Comprobante de Despacho Acuícola: sirve tanto para confirmar antes de guardar
+/// como para consultar/compartir la remisión de una venta ya registrada.
 class ConfirmarVentaDialog extends StatelessWidget {
   final BatchSale sale;
-  final VoidCallback onConfirm;
+  final VoidCallback? onConfirm;
+  final VoidCallback? onOpenLiquidator;
   final bool isLoading;
+  final bool isReadOnlyReceipt;
 
   const ConfirmarVentaDialog({
     super.key,
     required this.sale,
-    required this.onConfirm,
+    this.onConfirm,
+    this.onOpenLiquidator,
     this.isLoading = false,
+    this.isReadOnlyReceipt = false,
   });
 
   static Future<bool?> show(
     BuildContext context, {
     required BatchSale sale,
-    required VoidCallback onConfirm,
+    VoidCallback? onConfirm,
+    VoidCallback? onOpenLiquidator,
     bool isLoading = false,
+    bool isReadOnlyReceipt = false,
   }) {
     return showDialog<bool>(
       context: context,
       barrierDismissible: !isLoading,
-      barrierColor: Colors.black.withValues(alpha: 0.7),
+      barrierColor: Colors.black.withValues(alpha: 0.68),
       builder: (_) => ConfirmarVentaDialog(
         sale: sale,
         onConfirm: onConfirm,
+        onOpenLiquidator: onOpenLiquidator,
         isLoading: isLoading,
+        isReadOnlyReceipt: isReadOnlyReceipt,
       ),
     );
+  }
+
+  String _buildShareableText() {
+    final dateStr =
+        '${sale.creadoEn.day.toString().padLeft(2, '0')}/${sale.creadoEn.month.toString().padLeft(2, '0')}/${sale.creadoEn.year}';
+    final lines = <String>[
+      'REMISIÓN DE DESPACHO • FISHBIT SALES',
+      'Fecha: $dateStr',
+      'Comprador: ${sale.clienteNombre}',
+      if (sale.clienteCedulaNit != null && sale.clienteCedulaNit!.isNotEmpty)
+        'NIT/CC: ${sale.clienteCedulaNit}',
+      'Origen: ${sale.estanqueNombre} • Lote ${sale.codigoLote} (${sale.especie})',
+      'Presentación: ${sale.tipoVenta.label}',
+      if (sale.cantidadPeces > 0)
+        'Cantidad: ${CurrencyFormatters.formatInt(sale.cantidadPeces)} peces',
+      'Peso vivo: ${sale.effectivePesoVivoKg.toStringAsFixed(1)} Kg',
+      if (sale.tipoVenta != SalePresentation.vivo) ...[
+        'Merma proceso: -${sale.mermaKg.toStringAsFixed(1)} Kg (${sale.mermaPct.toStringAsFixed(1)}%)',
+        'Peso arreglado: ${sale.effectivePesoArregladoKg.toStringAsFixed(1)} Kg',
+      ],
+      'Precio/Kg: ${CurrencyFormatters.formatCOP(sale.precioUnitarioKg)} (${sale.baseCobro == 'peso_arreglado' ? 's/arreglado' : 's/vivo'})',
+      'TOTAL FACTURADO: ${CurrencyFormatters.formatCOP(sale.ingresoBruto)}',
+      'Estado: ${sale.anulada ? 'ANULADA' : '${sale.estadoPago} (${sale.metodoPago})'}',
+    ];
+    return lines.join('\n');
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final statusColor = sale.anulada
+        ? AppColors.coralAction
+        : (sale.isPagado ? AppColors.greenBiomass : AppColors.amberWarning);
 
     return Center(
       child: SingleChildScrollView(
         child: Dialog(
           backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: GlassContainer(
@@ -52,88 +93,140 @@ class ConfirmarVentaDialog extends StatelessWidget {
               padding: const EdgeInsets.all(22),
               blur: 24,
               opacity: isDark ? 0.18 : 0.96,
-              borderColor: AppColors.greenBiomass.withValues(alpha: 0.4),
+              borderColor: statusColor.withValues(alpha: 0.40),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Cabecera Resumen
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.greenBiomass.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.verified_rounded,
-                              color: AppColors.greenBiomass,
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Confirmar Venta y Cosecha',
-                                style: AppTypography.titleMedium.copyWith(
-                                  color: isDark ? Colors.white : AppColors.textPrimaryLight,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              Text(
-                                'Comprobante previo de despacho acuícola',
-                                style: AppTypography.labelMicro.copyWith(
-                                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                              child: Icon(
+                                isReadOnlyReceipt
+                                    ? Icons.receipt_long_rounded
+                                    : Icons.verified_rounded,
+                                color: AppColors.accentText(
+                                  context,
+                                  statusColor,
                                 ),
+                                size: 22,
                               ),
-                            ],
-                          ),
-                        ],
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isReadOnlyReceipt
+                                        ? 'Remisión de Despacho'
+                                        : 'Confirmar Venta y Cosecha',
+                                    style: AppTypography.titleOf(
+                                      context,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    isReadOnlyReceipt
+                                        ? 'Trazabilidad comercial y biológica del lote'
+                                        : 'Verifica kilos, merma y forma de pago antes de asentar',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textSecondary(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       if (!isLoading)
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, color: AppColors.textSecondaryDark),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: AppColors.textSecondary(context),
+                          ),
                           onPressed: () => Navigator.of(context).pop(false),
                         ),
                     ],
                   ),
                   const SizedBox(height: 16),
 
-                  // Tarjeta Recibo / Remisión
+                  // Tarjeta Recibo / Remisión adaptable a Claro y Oscuro
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceDark.withValues(alpha: 0.85),
+                      color: isDark
+                          ? AppColors.surfaceDarkRaised.withValues(alpha: 0.88)
+                          : AppColors.surfaceLightRaised,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                      border: Border.all(
+                        color: AppColors.glassBorder(context),
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Comprador y Cédula
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            GlassBadge(
+                              text: sale.anulada
+                                  ? 'ANULADA'
+                                  : (sale.isPagado
+                                      ? 'PAGADO • ${sale.metodoPago.toUpperCase()}'
+                                      : 'CRÉDITO • POR COBRAR'),
+                              color: statusColor,
+                            ),
+                            if (sale.esCosechaTotal)
+                              const GlassBadge(
+                                text: 'COSECHA TOTAL 100%',
+                                color: AppColors.cyanWater,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
                         _RowDetail(
                           label: 'Comprador:',
                           value: sale.clienteNombre,
                           bold: true,
                         ),
-                        if (sale.clienteCedulaNit != null && sale.clienteCedulaNit!.isNotEmpty)
+                        if (sale.clienteCedulaNit != null &&
+                            sale.clienteCedulaNit!.isNotEmpty)
                           _RowDetail(
                             label: 'Cédula / NIT:',
                             value: sale.clienteCedulaNit!,
                           ),
                         _RowDetail(
                           label: 'Fecha despacho:',
-                          value: '${sale.creadoEn.day}/${sale.creadoEn.month}/${sale.creadoEn.year}',
+                          value:
+                              '${sale.creadoEn.day.toString().padLeft(2, '0')}/${sale.creadoEn.month.toString().padLeft(2, '0')}/${sale.creadoEn.year}',
                         ),
-                        const Divider(color: Colors.white12, height: 18),
+                        if (sale.isPendienteCobro &&
+                            sale.fechaVencimientoPago != null)
+                          _RowDetail(
+                            label: 'Vencimiento crédito:',
+                            value:
+                                '${sale.fechaVencimientoPago!.day.toString().padLeft(2, '0')}/${sale.fechaVencimientoPago!.month.toString().padLeft(2, '0')}/${sale.fechaVencimientoPago!.year}',
+                            valueColor: AppColors.accentText(
+                              context,
+                              AppColors.amberWarning,
+                            ),
+                            bold: true,
+                          ),
+                        Divider(color: AppColors.divider(context), height: 18),
 
-                        // Estanque, Lote y Especie
                         _RowDetail(
                           label: 'Estanque origen:',
                           value: sale.estanqueNombre,
@@ -145,27 +238,35 @@ class ConfirmarVentaDialog extends StatelessWidget {
                         _RowDetail(
                           label: 'Presentación:',
                           value: sale.tipoVenta.label,
-                          valueColor: AppColors.cyanWater,
+                          valueColor: AppColors.accentText(
+                            context,
+                            AppColors.cyanWater,
+                          ),
                           bold: true,
                         ),
-                        const Divider(color: Colors.white12, height: 18),
+                        Divider(color: AppColors.divider(context), height: 18),
 
-                        // Métricas de Merma y Biometría
                         if (sale.cantidadPeces > 0)
                           _RowDetail(
                             label: 'Cantidad peces:',
-                            value: '${sale.cantidadPeces} unidades',
+                            value:
+                                '${CurrencyFormatters.formatInt(sale.cantidadPeces)} unidades',
                           ),
                         _RowDetail(
                           label: 'Peso Vivo Cosechado:',
-                          value: '${sale.pesoVivoKg.toStringAsFixed(1)} kg',
+                          value:
+                              '${sale.effectivePesoVivoKg.toStringAsFixed(1)} Kg',
                           bold: true,
                         ),
                         if (sale.tipoVenta != SalePresentation.vivo) ...[
                           _RowDetail(
                             label: 'Merma de proceso:',
-                            value: '- ${sale.mermaKg.toStringAsFixed(1)} kg (${sale.mermaPct.toStringAsFixed(1)}%)',
-                            valueColor: AppColors.amberWarning,
+                            value:
+                                '- ${sale.mermaKg.toStringAsFixed(1)} Kg (${sale.mermaPct.toStringAsFixed(1)}%)',
+                            valueColor: AppColors.accentText(
+                              context,
+                              AppColors.amberWarning,
+                            ),
                             bold: true,
                           ),
                           if (sale.mermaGPpe > 0)
@@ -175,92 +276,235 @@ class ConfirmarVentaDialog extends StatelessWidget {
                             ),
                           _RowDetail(
                             label: 'Peso Arreglado Final:',
-                            value: '${sale.pesoArregladoKg.toStringAsFixed(1)} kg',
-                            valueColor: AppColors.greenBiomass,
+                            value:
+                                '${sale.effectivePesoArregladoKg.toStringAsFixed(1)} Kg',
+                            valueColor: AppColors.accentText(
+                              context,
+                              AppColors.greenBiomass,
+                            ),
                             bold: true,
                           ),
                         ],
-                        const Divider(color: Colors.white12, height: 18),
+                        Divider(color: AppColors.divider(context), height: 18),
 
-                        // Liquidación Financiera
                         _RowDetail(
-                          label: 'Precio por kilo pactado:',
-                          value: '${CurrencyFormatters.formatCOP(sale.precioUnitarioKg)} (${sale.baseCobro == 'peso_vivo' ? 's/peso vivo' : 's/peso arreglado'})',
+                          label: 'Precio pactado:',
+                          value:
+                              '${CurrencyFormatters.formatCOP(sale.precioUnitarioKg)} (${sale.baseCobro == 'peso_arreglado' ? 's/peso arreglado' : 's/peso vivo'})',
                         ),
                         _RowDetail(
-                          label: 'Costo Lote (COGS est.):',
+                          label: 'Costo Lote (COGS directo):',
                           value: '- ${CurrencyFormatters.formatCOP(sale.cogs)}',
-                          valueColor: AppColors.coralAction,
+                          valueColor: AppColors.accentText(
+                            context,
+                            AppColors.coralAction,
+                          ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
-                            color: AppColors.greenBiomass.withValues(alpha: 0.15),
+                            color: AppColors.greenBiomass.withValues(
+                              alpha: isDark ? 0.14 : 0.10,
+                            ),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.greenBiomass.withValues(alpha: 0.4)),
+                            border: Border.all(
+                              color:
+                                  AppColors.greenBiomass.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Column(
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('TOTAL A FACTURAR:', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
                                   Text(
-                                    CurrencyFormatters.formatCOP(sale.ingresoBruto),
-                                    style: const TextStyle(color: AppColors.greenBiomass, fontSize: 17, fontWeight: FontWeight.w900),
+                                    'TOTAL FACTURADO:',
+                                    style: TextStyle(
+                                      color: AppColors.textPrimary(context),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  Text(
+                                    CurrencyFormatters.formatCOP(
+                                      sale.ingresoBruto,
+                                    ),
+                                    style: AppTypography.numberKpi.copyWith(
+                                      color: AppColors.accentText(
+                                        context,
+                                        AppColors.greenBiomass,
+                                      ),
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                    ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Utilidad Neta Proyectada:', style: TextStyle(color: AppColors.textSecondaryDark, fontSize: 11)),
+                                  Text(
+                                    'Utilidad Comercial Lote:',
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary(context),
+                                      fontSize: 11,
+                                    ),
+                                  ),
                                   Text(
                                     '${CurrencyFormatters.formatCOP(sale.utilidadNeta)} (${sale.margenNetoPct.toStringAsFixed(1)}% mg)',
-                                    style: const TextStyle(color: AppColors.purpleAnalytics, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                    style: TextStyle(
+                                      color: AppColors.accentText(
+                                        context,
+                                        AppColors.purpleAnalytics,
+                                      ),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ],
                               ),
                             ],
                           ),
                         ),
+                        if (sale.anulada && sale.motivoAnulacion != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Motivo de anulación: ${sale.motivoAnulacion}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.accentText(
+                                context,
+                                AppColors.coralAction,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
 
-                  // Botones de Confirmación
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: isDark ? Colors.white70 : AppColors.textSecondaryLight,
-                            side: BorderSide(
-                              color: isDark ? Colors.white24 : Colors.black12,
+                  if (isReadOnlyReceipt)
+                    Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SizedBox(
+                                height: 48,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor:
+                                        AppColors.textPrimary(context),
+                                    side: BorderSide(
+                                      color: AppColors.glassBorder(context),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Copiar Remisión',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  onPressed: () async {
+                                    await Clipboard.setData(
+                                      ClipboardData(text: _buildShareableText()),
+                                    );
+                                    if (!context.mounted) return;
+                                    Navigator.of(context).pop();
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Remisión copiada al portapapeles lista para enviar.',
+                                        ),
+                                        backgroundColor: AppColors.greenBiomass,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             ),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            if (onOpenLiquidator != null) ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: GlassButton(
+                                  height: 48,
+                                  borderRadius: 14,
+                                  label: 'Liquidar Lote',
+                                  icon: const Icon(
+                                    Icons.fact_check_rounded,
+                                    size: 16,
+                                  ),
+                                  backgroundColor: AppColors.cyanWater,
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                    onOpenLiquidator!();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 50,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor:
+                                    AppColors.textSecondary(context),
+                                side: BorderSide(
+                                  color: AppColors.glassBorder(context),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              onPressed: isLoading
+                                  ? null
+                                  : () => Navigator.of(context).pop(false),
+                              child: const Text(
+                                'Editar',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
                           ),
-                          onPressed: isLoading ? null : () => Navigator.of(context).pop(false),
-                          child: const Text('Corregir', style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: GlassButton(
-                          label: 'Confirmar y Despachar',
-                          backgroundColor: AppColors.greenBiomass,
-                          isLoading: isLoading,
-                          onPressed: onConfirm,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: GlassButton(
+                            key: const Key('confirm_dispatch_sale_btn'),
+                            height: 50,
+                            label: 'Confirmar y Despachar',
+                            backgroundColor: AppColors.greenBiomass,
+                            isLoading: isLoading,
+                            onPressed: onConfirm,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -291,15 +535,23 @@ class _RowDetail extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondaryDark, fontSize: 12)),
+          Text(
+            label,
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(width: 8),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.right,
               style: TextStyle(
-                color: valueColor ?? Colors.white,
+                color: valueColor ?? AppColors.textPrimary(context),
                 fontSize: 12.5,
-                fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+                fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),

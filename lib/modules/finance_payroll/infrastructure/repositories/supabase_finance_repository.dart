@@ -5,6 +5,7 @@ import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_co
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/jornal_record.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/energy_bill.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/maintenance_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/pond_liquidation_report.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/repositories/finance_repository.dart';
 
 class SupabaseFinanceRepository implements FinanceRepository {
@@ -242,6 +243,60 @@ class SupabaseFinanceRepository implements FinanceRepository {
       await _supabase.from('jornales').delete().eq('id', recordId);
     } catch (e) {
       debugPrint('Error eliminando jornales en Supabase: $e');
+    }
+  }
+
+  static final List<PondLiquidationRecord> _demoLiquidations = [];
+
+  @override
+  Future<List<PondLiquidationRecord>> fetchPondLiquidations(
+    String empresaId,
+    String unidadAcuicolaId,
+  ) async {
+    if (empresaId.startsWith('c1000000-')) {
+      return List.unmodifiable(_demoLiquidations);
+    }
+    try {
+      var query = _supabase.from('liquidaciones_estanques').select('*');
+      if (empresaId.isNotEmpty) {
+        query = query.eq('empresa_id', empresaId);
+      }
+      if (unidadAcuicolaId.isNotEmpty) {
+        query = query.eq('unidad_acuicola_id', unidadAcuicolaId);
+      }
+      final res = await query.order('creado_en', ascending: false).limit(50);
+      return (res as List)
+          .map((row) => PondLiquidationRecord.fromJson(row as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      debugPrint('Error obteniendo liquidaciones_estanques: $e');
+      return const [];
+    }
+  }
+
+  @override
+  Future<PondLiquidationRecord> createPondLiquidation(
+    PondLiquidationRecord record,
+  ) async {
+    if (record.empresaId.startsWith('c1000000-')) {
+      _demoLiquidations.insert(0, record);
+      return record;
+    }
+    final res = await _supabase
+        .from('liquidaciones_estanques')
+        .insert(record.toJson())
+        .select()
+        .single();
+    return PondLiquidationRecord.fromJson(res);
+  }
+
+  @override
+  Future<void> deletePondLiquidation(String recordId) async {
+    _demoLiquidations.removeWhere((r) => r.id == recordId);
+    try {
+      await _supabase.from('liquidaciones_estanques').delete().eq('id', recordId);
+    } catch (e) {
+      debugPrint('Error eliminando liquidaciones_estanques: $e');
     }
   }
 }

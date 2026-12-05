@@ -6,6 +6,7 @@ import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_co
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/jornal_record.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/energy_bill.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/maintenance_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/pond_liquidation_report.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/repositories/finance_repository.dart';
 import 'package:fishbit_finance/modules/finance_payroll/infrastructure/repositories/supabase_finance_repository.dart';
 
@@ -21,6 +22,7 @@ class FinanceState {
   final List<JornalRecord> jornales;
   final List<EnergyBill> energyBills;
   final List<MaintenanceRecord> maintenances;
+  final List<PondLiquidationRecord> liquidations;
   final String? errorMessage;
 
   const FinanceState({
@@ -30,6 +32,7 @@ class FinanceState {
     this.jornales = const [],
     this.energyBills = const [],
     this.maintenances = const [],
+    this.liquidations = const [],
     this.errorMessage,
   });
 
@@ -47,6 +50,7 @@ class FinanceState {
     List<JornalRecord>? jornales,
     List<EnergyBill>? energyBills,
     List<MaintenanceRecord>? maintenances,
+    List<PondLiquidationRecord>? liquidations,
     String? errorMessage,
   }) {
     return FinanceState(
@@ -56,6 +60,7 @@ class FinanceState {
       jornales: jornales ?? this.jornales,
       energyBills: energyBills ?? this.energyBills,
       maintenances: maintenances ?? this.maintenances,
+      liquidations: liquidations ?? this.liquidations,
       errorMessage: errorMessage,
     );
   }
@@ -92,6 +97,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
         _repository.fetchJornales(user.empresaId!, unitId),
         _repository.fetchEnergyBills(user.empresaId!, unitId),
         _repository.fetchMaintenances(user.empresaId!, unitId),
+        _repository.fetchPondLiquidations(user.empresaId!, unitId),
       ]);
 
       state = state.copyWith(
@@ -101,6 +107,7 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
         jornales: results[2] as List<JornalRecord>,
         energyBills: results[3] as List<EnergyBill>,
         maintenances: results[4] as List<MaintenanceRecord>,
+        liquidations: results[5] as List<PondLiquidationRecord>,
       );
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
@@ -205,6 +212,28 @@ class FinanceNotifier extends StateNotifier<FinanceState> {
     );
 
     await addPayroll(record);
+  }
+
+  Future<bool> savePondLiquidation(PondLiquidationRecord record) async {
+    try {
+      final created = await _repository.createPondLiquidation(record);
+      state = state.copyWith(liquidations: [created, ...state.liquidations]);
+      return true;
+    } catch (e) {
+      state = state.copyWith(errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<void> deletePondLiquidation(String recordId) async {
+    state = state.copyWith(
+      liquidations: state.liquidations.where((r) => r.id != recordId).toList(),
+    );
+    try {
+      await _repository.deletePondLiquidation(recordId);
+    } catch (e) {
+      state = state.copyWith(errorMessage: e.toString());
+    }
   }
 }
 

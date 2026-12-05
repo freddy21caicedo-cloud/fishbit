@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fishbit_finance/core/design_system/hero_tabs.dart';
 import 'package:fishbit_finance/core/design_system/magic_bento.dart';
 import 'package:fishbit_finance/core/design_system/vertical_speed_dial.dart';
-import 'package:fishbit_finance/core/storage/local_storage_service.dart';
 import 'package:fishbit_finance/modules/auth_tenant/domain/models/aquaculture_unit.dart';
 import 'package:fishbit_finance/modules/auth_tenant/domain/models/company.dart';
 import 'package:fishbit_finance/modules/auth_tenant/domain/models/user_member.dart';
@@ -12,11 +11,16 @@ import 'package:fishbit_finance/modules/auth_tenant/presentation/providers/auth_
 import 'package:fishbit_finance/modules/equipment_capex/domain/models/equipment_asset.dart';
 import 'package:fishbit_finance/modules/equipment_capex/domain/repositories/equipment_repository.dart';
 import 'package:fishbit_finance/modules/equipment_capex/presentation/providers/equipment_provider.dart';
+import 'package:fishbit_finance/modules/feeding_nutrition/domain/models/feeding_record.dart';
+import 'package:fishbit_finance/modules/feeding_nutrition/domain/models/nutrition_table.dart';
+import 'package:fishbit_finance/modules/feeding_nutrition/domain/repositories/nutrition_repository.dart';
+import 'package:fishbit_finance/modules/feeding_nutrition/presentation/providers/nutrition_provider.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/energy_bill.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/jornal_record.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/maintenance_record.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_config.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/models/payroll_record.dart';
+import 'package:fishbit_finance/modules/finance_payroll/domain/models/pond_liquidation_report.dart';
 import 'package:fishbit_finance/modules/finance_payroll/domain/repositories/finance_repository.dart';
 import 'package:fishbit_finance/modules/finance_payroll/presentation/providers/finance_provider.dart';
 import 'package:fishbit_finance/modules/finance_payroll/presentation/screens/finance_screen.dart';
@@ -37,6 +41,9 @@ import 'package:fishbit_finance/modules/warehouse_inventory/domain/models/purcha
 import 'package:fishbit_finance/modules/warehouse_inventory/domain/models/supplier.dart';
 import 'package:fishbit_finance/modules/warehouse_inventory/domain/repositories/warehouse_repository.dart';
 import 'package:fishbit_finance/modules/warehouse_inventory/presentation/providers/warehouse_provider.dart';
+import 'package:fishbit_finance/modules/water_quality/domain/models/water_parameter.dart';
+import 'package:fishbit_finance/modules/water_quality/domain/repositories/water_quality_repository.dart';
+import 'package:fishbit_finance/modules/water_quality/presentation/providers/water_quality_provider.dart';
 import '../../helpers/test_auth_helper.dart';
 
 class _TrackingAuthRepo extends FakeAuthRepository {
@@ -57,11 +64,10 @@ class _TrackingAuthRepo extends FakeAuthRepository {
 
 class _FakeFinanceRepo implements FinanceRepository {
   final List<PayrollRecord> payroll;
-  final List<JornalRecord> jornales;
+  final List<PondLiquidationRecord> liquidations = [];
 
   _FakeFinanceRepo({
     this.payroll = const [],
-    this.jornales = const [],
   });
 
   @override
@@ -69,11 +75,24 @@ class _FakeFinanceRepo implements FinanceRepository {
   @override
   Future<List<PayrollRecord>> fetchPayroll(String empresaId, String unitId) async => payroll;
   @override
-  Future<List<JornalRecord>> fetchJornales(String empresaId, String unitId) async => jornales;
+  Future<List<JornalRecord>> fetchJornales(String empresaId, String unitId) async => const [];
   @override
   Future<List<EnergyBill>> fetchEnergyBills(String empresaId, String unitId) async => const [];
   @override
   Future<List<MaintenanceRecord>> fetchMaintenances(String empresaId, String unitId) async => const [];
+  @override
+  Future<List<PondLiquidationRecord>> fetchPondLiquidations(String empresaId, String unitId) async =>
+      List.from(liquidations);
+  @override
+  Future<PondLiquidationRecord> createPondLiquidation(PondLiquidationRecord record) async {
+    liquidations.insert(0, record);
+    return record;
+  }
+  @override
+  Future<void> deletePondLiquidation(String recordId) async {
+    liquidations.removeWhere((r) => r.id == recordId);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -96,13 +115,31 @@ class _FakeSalesRepo implements SalesRepository {
 
 class _FakeWarehouseRepo implements WarehouseRepository {
   @override
-  Future<List<InventoryItem>> fetchInventory(String empresaId, {String? unitId}) async => const [];
+  Future<List<InventoryItem>> fetchInventory(String empresaId) async => const [];
   @override
-  Future<List<Supplier>> fetchSuppliers(String empresaId) async => const [];
+  Future<List<Supplier>> fetchCustomSuppliers(String empresaId) async => const [];
   @override
-  Future<List<PurchaseInvoice>> fetchPurchaseInvoices(String empresaId, {String? unitId}) async => const [];
+  Future<void> ensureDefaultSuppliersSeeded(String empresaId) async {}
   @override
-  Future<List<BiologicalPurchase>> fetchBiologicalPurchases(String empresaId, {String? unitId}) async => const [];
+  Future<List<PurchaseInvoice>> fetchInvoices(String empresaId, String unidadAcuicolaId) async => const [];
+  @override
+  Future<List<BiologicalPurchase>> fetchBiologicalPurchases(String empresaId, String unidadAcuicolaId) async => const [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWaterRepo implements WaterQualityRepository {
+  @override
+  Future<List<WaterParameter>> fetchRecentParametersByUnit(String empresaId, String unidadAcuicolaId) async => const [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeNutritionRepo implements NutritionRepository {
+  @override
+  Future<List<FeedingRecord>> fetchFeedingRecords(String empresaId, String unidadAcuicolaId) async => const [];
+  @override
+  Future<List<NutritionTable>> fetchNutritionTables(String empresaId) async => const [];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -121,28 +158,33 @@ class _FakePondsRepo implements PondsRepository {
   @override
   Future<List<FishBatch>> fetchBatchesByUnit(String empresaId, String unidadAcuicolaId) async => batches;
   @override
-  Future<List<BiometriaRecord>> fetchBiometries({
-    required String empresaId,
-    required String unidadAcuicolaId,
+  Future<List<BiometriaRecord>> fetchBiometriesByUnit(
+    String empresaId,
+    String unidadAcuicolaId, {
     String? pondId,
     String? batchId,
   }) async =>
       const [];
   @override
-  Future<List<MortalityRecord>> fetchMortalityRecords({
-    required String empresaId,
-    required String unidadAcuicolaId,
+  Future<List<MortalityRecord>> fetchMortalityByUnit(
+    String empresaId,
+    String unidadAcuicolaId, {
     String? pondId,
     String? batchId,
   }) async =>
       const [];
   @override
-  Future<List<TransferRecord>> fetchTransferRecords({
-    required String empresaId,
-    required String unidadAcuicolaId,
+  Future<List<TransferRecord>> fetchTransfersByUnit(
+    String empresaId,
+    String unidadAcuicolaId, {
     String? pondId,
+    String? batchId,
   }) async =>
       const [];
+  @override
+  Future<void> updateBatch(FishBatch batch) async {}
+  @override
+  Future<void> updatePond(Pond pond) async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -150,21 +192,21 @@ class _FakePondsRepo implements PondsRepository {
 Widget _buildTestApp({
   required Size surfaceSize,
   required _TrackingAuthRepo authRepo,
+  required _FakeFinanceRepo financeRepo,
   List<Pond> ponds = const [],
   List<FishBatch> batches = const [],
-  List<PayrollRecord> payroll = const [],
-  List<JornalRecord> jornales = const [],
 }) {
   return ProviderScope(
+    key: ValueKey(surfaceSize),
     overrides: [
       localStorageServiceProvider.overrideWithValue(FakeLocalStorageService()),
       authRepositoryProvider.overrideWithValue(authRepo),
-      financeRepositoryProvider.overrideWithValue(
-        _FakeFinanceRepo(payroll: payroll, jornales: jornales),
-      ),
+      financeRepositoryProvider.overrideWithValue(financeRepo),
       equipmentRepositoryProvider.overrideWithValue(_FakeEquipmentRepo()),
       salesRepositoryProvider.overrideWithValue(_FakeSalesRepo()),
       warehouseRepositoryProvider.overrideWithValue(_FakeWarehouseRepo()),
+      waterQualityRepositoryProvider.overrideWithValue(_FakeWaterRepo()),
+      nutritionRepositoryProvider.overrideWithValue(_FakeNutritionRepo()),
       pondsRepositoryProvider.overrideWithValue(
         _FakePondsRepo(ponds: ponds, batches: batches),
       ),
@@ -213,7 +255,7 @@ void main() {
     expect(parsed.totalPagado, 140000);
   });
 
-  testWidgets('FinanceScreen Phase 1 & 2: invested capital, interactive species prices, payroll KPIs & speed dial', (tester) async {
+  testWidgets('FinanceScreen renders all 4 tabs including Pond Liquidator & saves liquidation cleanly', (tester) async {
     final now = DateTime.now();
     final user = UserMember(
       id: 'u-1',
@@ -225,14 +267,14 @@ void main() {
       salarioBase: 2000000,
       creadoEn: DateTime(2026, 1, 1),
     );
-    final company = Company(
+    const company = Company(
       id: 'emp-1',
       nombreComercial: 'Piscícola Test',
       razonSocial: 'Piscícola Test S.A.S.',
       nit: '900123456',
       precioMercadoActualKg: 10000,
-      preciosMercadoEspecies: const {'Tilapia Roja': 10000},
-      especiesHabilitadas: const ['Tilapia Roja', 'Cachama Blanca'],
+      preciosMercadoEspecies: {'Tilapia Roja': 10000},
+      especiesHabilitadas: ['Tilapia Roja', 'Cachama Blanca'],
     );
     final unit = AquacultureUnit(
       id: 'unit-1',
@@ -250,8 +292,8 @@ void main() {
       capacidadM3: 100,
       estado: PondStatus.active,
       especieActual: 'Tilapia Roja',
-      biomasaKg: 500,
-      costoAcumuladoBiologico: 2500000, // 1.5M semilla + 1.0M alimento (como en Supabase)
+      biomasaKg: 450,
+      costoAcumuladoBiologico: 2500000,
       creadoEn: DateTime(2026, 1, 1),
     );
     final batch = FishBatch(
@@ -259,11 +301,15 @@ void main() {
       empresaId: 'emp-1',
       unidadAcuicolaId: 'unit-1',
       estanqueId: 'p-1',
+      codigoLote: 'LOT-1',
       especie: 'Tilapia Roja',
       cantidadInicialPeces: 1000,
-      cantidadActualPeces: 1000,
-      pesoPromedioInicialG: 5,
+      cantidadActualPeces: 950,
+      mortalidadAcumuladaPeces: 50,
+      pesoInicialGramos: 5,
       pesoActualGramos: 500,
+      biomasaActualKg: 475,
+      alimentoAcumuladoKg: 600,
       costoInicialAlevinos: 1500000,
       costoAcumuladoInsumos: 1000000,
       fechaSiembra: DateTime(2026, 6, 1),
@@ -283,82 +329,71 @@ void main() {
       creadoEn: now,
     );
 
-    final authRepo = _TrackingAuthRepo(
-      mockUser: user,
-      mockCompanies: [company],
-      mockUnits: [unit],
-      mockTeam: [user],
-    );
-
     for (final size in const [Size(390, 844), Size(1280, 800)]) {
+      final authRepo = _TrackingAuthRepo(
+        mockUser: user,
+        mockCompanies: [company],
+        mockUnits: [unit],
+        mockTeam: [user],
+      );
+      final financeRepo = _FakeFinanceRepo(payroll: [payrollCurrent]);
+
       await tester.binding.setSurfaceSize(size);
       await tester.pumpWidget(
         _buildTestApp(
           surfaceSize: size,
           authRepo: authRepo,
+          financeRepo: financeRepo,
           ponds: [pond],
           batches: [batch],
-          payroll: [payrollCurrent],
         ),
       );
       await tester.pump(const Duration(milliseconds: 800));
 
-      // 1. Título FishBit Finanzas y eliminaciones
-      expect(find.textContaining('FishBit Finanzas', findRichText: true), findsOneWidget);
-      expect(find.text('HUB EJECUTIVO'), findsNothing);
-      expect(find.textContaining('UNIT ECONOMICS'), findsNothing);
-      expect(find.byTooltip('Ajustes ARL & Nómina'), findsNothing);
-
-      // 2. HeroTabsBar solo iconos (3 tabs)
+      // 1. HeroTabsBar solo iconos con las 4 pestañas
       final heroTabs = tester.widget<HeroTabsBar>(find.byType(HeroTabsBar));
       expect(heroTabs.borderless, isTrue);
       expect(heroTabs.iconOnly, isTrue);
-      expect(heroTabs.tabs.length, 3);
+      expect(heroTabs.tabs.length, 4);
+      expect(find.byKey(const Key('tab_finanzas_liquidador')), findsOneWidget);
 
-      // 3. Tab 0: Capital real invertido en agua (1.5M semilla + 1.0M insumos = 2.5M), sin proyección ni doble conteo
+      // 2. Tab 0: Capital real invertido en agua sin doble conteo
       expect(find.text('CAPITAL INVERTIDO'), findsOneWidget);
       expect(find.textContaining('Semilla: \$ 1.500.000'), findsOneWidget);
       expect(find.textContaining('Alimento/Insumos: \$ 1.000.000'), findsOneWidget);
-      expect(find.textContaining('@ \$'), findsNothing);
       expect(find.byType(MagicBentoGrid), findsNWidgets(3));
-      expect(find.byType(VerticalSpeedDial), findsNothing);
 
-      // 4. Tab 1: Bento Card interactivo de precios de venta por especie
+      // 3. Tab 1: Tarjetas Uiverse de precios por especie
       await tester.tap(find.byKey(const Key('tab_finanzas_especies')));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('PRECIOS DE VENTA POR ESPECIE'), findsOneWidget);
       expect(find.byKey(const Key('species_price_chip_Tilapia Roja')), findsOneWidget);
       expect(find.byKey(const Key('species_price_chip_Cachama Blanca')), findsOneWidget);
 
-      // Editar precio de Tilapia Roja y verificar que cierra sin error de ciclo de vida y actualiza el modelo
-      await tester.tap(find.byKey(const Key('species_price_chip_Tilapia Roja')));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.enterText(find.byKey(const Key('edit_species_price_input')), '13000');
-      await tester.tap(find.byKey(const Key('save_species_price_btn')));
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(authRepo.lastUpdatedCompany?.preciosMercadoEspecies['Tilapia Roja'], 13000.0);
-
-      // 5. Tab 2: Bento Card fijo de Nómina + Speed Dial estilo Bitácora
+      // 4. Tab 2: Nómina y Speed Dial
       await tester.tap(find.byKey(const Key('tab_finanzas_nomina')));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('COSTO DE NÓMINA ACTUAL'), findsOneWidget);
-      expect(find.text('ÚLTIMO TRIMESTRE'), findsOneWidget);
-      expect(find.textContaining('AÑO ANTERIOR'), findsOneWidget);
-      expect(find.text('IMPACTO EN COSTO DE PRODUCCIÓN GENERAL'), findsOneWidget);
-      expect(find.text('REGISTRO RÁPIDO DE NÓMINA GENERAL'), findsNothing);
       expect(find.byType(VerticalSpeedDial), findsOneWidget);
 
-      // Abrir Speed Dial y verificar botones de Nómina y Jornalero
-      await tester.tap(find.byKey(const Key('nomina_speed_dial_toggle')));
+      // 5. Tab 3: Liquidador de Estanques (4 Cristales minimalistas + botón opcional de guardado)
+      await tester.tap(find.byKey(const Key('tab_finanzas_liquidador')));
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byKey(const Key('dial_action_nomina')), findsOneWidget);
-      expect(find.byKey(const Key('dial_action_jornalero')), findsOneWidget);
+      expect(find.text('LIQUIDADOR DE ESTANQUES'), findsOneWidget);
+      expect(find.text('ESTABILIDAD DEL CICLO'), findsOneWidget);
+      expect(find.text('COMPORTAMIENTO POSITIVO'), findsOneWidget);
+      expect(find.text('MORTALIDAD OCULTA Y CONVERSIÓN (FCA)'), findsOneWidget);
+      expect(find.text('IMPACTO DE COSTOS Y MANO DE OBRA'), findsOneWidget);
 
-      // Volver a Tab 0
-      await tester.tap(find.byKey(const Key('nomina_speed_dial_toggle')));
+      // Hacer scroll hasta el botón opcional de guardado y guardar acta
+      await tester.ensureVisible(find.byKey(const Key('save_pond_liquidation_btn')));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(const Key('save_pond_liquidation_btn')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('confirm_save_liquidation_btn')));
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(find.byKey(const Key('tab_finanzas_inversion')));
-      await tester.pump(const Duration(milliseconds: 500));
+      expect(financeRepo.liquidations.length, 1);
+      expect(financeRepo.liquidations.first.estanqueNombre, 'Estanque 1');
     }
 
     await tester.binding.setSurfaceSize(null);

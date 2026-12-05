@@ -41,7 +41,7 @@ final icaReportsEngineProvider = Provider.autoDispose<IcaOfficialReportsEngine>(
     mortalities: pondsState.mortalityRecords,
     feedings: nutritionState.records,
     waterParams: waterState.recentParameters,
-    sales: salesState.sales,
+    sales: salesState.activeSales,
     inventory: warehouseState.items,
     personalRecords: icaState.personalRecords,
     vehiculoRecords: icaState.vehiculoRecords,
