@@ -176,7 +176,7 @@ class GlassActionHubSheet extends ConsumerWidget {
                               icon: Icons.verified_user_rounded,
                               color: AppColors.cyanWater,
                               title: 'FishBit Certificación',
-                              subtitle: 'Trazabilidad ICA / AUNAP y reportes',
+                              subtitle: 'Establecimiento Acuícola Bioseguro',
                               onTap: () {
                                 Navigator.of(context).pop();
                                 context.go('/ica');

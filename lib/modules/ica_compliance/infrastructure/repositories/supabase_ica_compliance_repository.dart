@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_vehiculo_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_necropsia_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_limpieza_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/repositories/ica_compliance_repository.dart';
 
 class SupabaseIcaComplianceRepository implements IcaComplianceRepository {
@@ -116,6 +117,42 @@ class SupabaseIcaComplianceRepository implements IcaComplianceRepository {
     } catch (e) {
       debugPrint('Error guardando en Supabase sanidad_necropsias, guardando offline: $e');
       await _appendLocalCache('cache_ica_necropsias_${record.unidadAcuicolaId}', record.toJson());
+      return true;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // F-06: Limpieza y Desinfección de Áreas y Equipos
+  // -------------------------------------------------------------
+  @override
+  Future<List<IcaLimpiezaRecord>> getLimpiezaRecords({required String empresaId, required String unidadId}) async {
+    try {
+      final response = await _supabase
+          .from('bioseguridad_limpieza')
+          .select()
+          .eq('empresa_id', empresaId)
+          .order('fecha', ascending: false)
+          .limit(100);
+
+      final list = (response as List).map((json) => IcaLimpiezaRecord.fromJson(json as Map<String, dynamic>)).toList();
+      await _cacheLocally('cache_ica_limpieza_$unidadId', list.map((e) => e.toJson()).toList());
+      return list;
+    } catch (e) {
+      debugPrint('Error obteniendo registros limpieza ICA (usando cache local): $e');
+      final local = await _readLocalCache('cache_ica_limpieza_$unidadId');
+      return local.map((json) => IcaLimpiezaRecord.fromJson(json)).toList();
+    }
+  }
+
+  @override
+  Future<bool> saveLimpiezaRecord(IcaLimpiezaRecord record) async {
+    try {
+      await _supabase.from('bioseguridad_limpieza').insert(record.toJson());
+      await _appendLocalCache('cache_ica_limpieza_${record.unidadAcuicolaId}', record.toJson());
+      return true;
+    } catch (e) {
+      debugPrint('Error guardando en Supabase bioseguridad_limpieza, guardando offline: $e');
+      await _appendLocalCache('cache_ica_limpieza_${record.unidadAcuicolaId}', record.toJson());
       return true;
     }
   }

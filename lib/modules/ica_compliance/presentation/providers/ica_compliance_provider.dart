@@ -10,6 +10,7 @@ import 'package:fishbit_finance/modules/warehouse_inventory/presentation/provide
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_vehiculo_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_necropsia_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_limpieza_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/repositories/ica_compliance_repository.dart';
 import 'package:fishbit_finance/modules/ica_compliance/infrastructure/repositories/supabase_ica_compliance_repository.dart';
 
@@ -46,6 +47,7 @@ final icaReportsEngineProvider = Provider.autoDispose<IcaOfficialReportsEngine>(
     personalRecords: icaState.personalRecords,
     vehiculoRecords: icaState.vehiculoRecords,
     necropsiaRecords: icaState.necropsiaRecords,
+    limpiezaRecords: icaState.limpiezaRecords,
   );
 });
 
@@ -53,6 +55,7 @@ class IcaComplianceState {
   final List<IcaPersonalRecord> personalRecords;
   final List<IcaVehiculoRecord> vehiculoRecords;
   final List<IcaNecropsiaRecord> necropsiaRecords;
+  final List<IcaLimpiezaRecord> limpiezaRecords;
   final bool isLoading;
   final String? errorMessage;
 
@@ -60,14 +63,22 @@ class IcaComplianceState {
     this.personalRecords = const [],
     this.vehiculoRecords = const [],
     this.necropsiaRecords = const [],
+    this.limpiezaRecords = const [],
     this.isLoading = false,
     this.errorMessage,
   });
+
+  int get totalSanitaryRecords =>
+      personalRecords.length +
+      vehiculoRecords.length +
+      necropsiaRecords.length +
+      limpiezaRecords.length;
 
   IcaComplianceState copyWith({
     List<IcaPersonalRecord>? personalRecords,
     List<IcaVehiculoRecord>? vehiculoRecords,
     List<IcaNecropsiaRecord>? necropsiaRecords,
+    List<IcaLimpiezaRecord>? limpiezaRecords,
     bool? isLoading,
     String? errorMessage,
   }) {
@@ -75,6 +86,7 @@ class IcaComplianceState {
       personalRecords: personalRecords ?? this.personalRecords,
       vehiculoRecords: vehiculoRecords ?? this.vehiculoRecords,
       necropsiaRecords: necropsiaRecords ?? this.necropsiaRecords,
+      limpiezaRecords: limpiezaRecords ?? this.limpiezaRecords,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
     );
@@ -102,12 +114,14 @@ class IcaComplianceNotifier extends StateNotifier<IcaComplianceState> {
         _repository.getPersonalRecords(empresaId: empresaId, unidadId: unidadId),
         _repository.getVehiculoRecords(empresaId: empresaId, unidadId: unidadId),
         _repository.getNecropsiaRecords(empresaId: empresaId, unidadId: unidadId),
+        _repository.getLimpiezaRecords(empresaId: empresaId, unidadId: unidadId),
       ]);
 
       state = state.copyWith(
         personalRecords: results[0] as List<IcaPersonalRecord>,
         vehiculoRecords: results[1] as List<IcaVehiculoRecord>,
         necropsiaRecords: results[2] as List<IcaNecropsiaRecord>,
+        limpiezaRecords: results[3] as List<IcaLimpiezaRecord>,
         isLoading: false,
       );
     } catch (e) {
@@ -140,6 +154,16 @@ class IcaComplianceNotifier extends StateNotifier<IcaComplianceState> {
     if (ok) {
       state = state.copyWith(
         necropsiaRecords: [record, ...state.necropsiaRecords],
+      );
+    }
+    return ok;
+  }
+
+  Future<bool> registerLimpieza(IcaLimpiezaRecord record) async {
+    final ok = await _repository.saveLimpiezaRecord(record);
+    if (ok) {
+      state = state.copyWith(
+        limpiezaRecords: [record, ...state.limpiezaRecords],
       );
     }
     return ok;

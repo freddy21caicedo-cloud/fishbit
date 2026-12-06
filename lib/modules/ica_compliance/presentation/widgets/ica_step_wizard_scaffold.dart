@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fishbit_finance/core/design_system/app_colors.dart';
 import 'package:fishbit_finance/core/design_system/app_typography.dart';
-import 'package:fishbit_finance/core/design_system/glass_container.dart';
 
 /// Estructura base para asistentes y formularios guiados paso a paso (Wizard)
 /// con barra de progreso superior animada, navegación ergonómica y diseño Glassmorphism.

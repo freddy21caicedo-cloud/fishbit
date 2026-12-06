@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_vehiculo_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_necropsia_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_limpieza_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/repositories/ica_compliance_repository.dart';
 import 'package:fishbit_finance/modules/ica_compliance/presentation/providers/ica_compliance_provider.dart';
 import 'package:fishbit_finance/modules/auth_tenant/domain/models/user_member.dart';
@@ -14,12 +15,14 @@ class FakeIcaRepository implements IcaComplianceRepository {
   final List<IcaPersonalRecord> personalRecords;
   final List<IcaVehiculoRecord> vehiculoRecords;
   final List<IcaNecropsiaRecord> necropsiaRecords;
+  final List<IcaLimpiezaRecord> limpiezaRecords;
   final bool shouldFail;
 
   FakeIcaRepository({
     this.personalRecords = const [],
     this.vehiculoRecords = const [],
     this.necropsiaRecords = const [],
+    this.limpiezaRecords = const [],
     this.shouldFail = false,
   });
 
@@ -42,6 +45,12 @@ class FakeIcaRepository implements IcaComplianceRepository {
   }
 
   @override
+  Future<List<IcaLimpiezaRecord>> getLimpiezaRecords({required String empresaId, required String unidadId}) async {
+    if (shouldFail) throw Exception('ICA Limpieza DB Timeout');
+    return limpiezaRecords;
+  }
+
+  @override
   Future<bool> savePersonalRecord(IcaPersonalRecord record) async {
     if (shouldFail) return false;
     return true;
@@ -52,6 +61,9 @@ class FakeIcaRepository implements IcaComplianceRepository {
 
   @override
   Future<bool> saveNecropsiaRecord(IcaNecropsiaRecord record) async => !shouldFail;
+
+  @override
+  Future<bool> saveLimpiezaRecord(IcaLimpiezaRecord record) async => !shouldFail;
 }
 
 void main() {
@@ -262,6 +274,21 @@ void main() {
       expect(state.personalRecords.length, 1);
       expect(state.vehiculoRecords.length, 1);
       expect(state.necropsiaRecords.length, 1);
+      expect(state.limpiezaRecords.length, 0);
+
+      final lRec = IcaLimpiezaRecord(
+        empresaId: 'emp-test',
+        unidadAcuicolaId: 'unit-test',
+        fecha: DateTime(2026, 9, 10),
+        tipoArea: AreaLimpiezaIca.pediluviosEntrada,
+        areaEspecifica: 'Pediluvio Acceso Principal',
+        procedimientoRealizado: 'Lavado y recambio de amonio cuaternario',
+        responsable: 'Operario Bioseguridad',
+      );
+      final savedLimpieza = await notifier.registerLimpieza(lRec);
+      expect(savedLimpieza, isTrue);
+      expect(container.read(icaComplianceProvider).limpiezaRecords.length, 1);
+      expect(container.read(icaComplianceProvider).totalSanitaryRecords, 4);
     });
 
     test('Handles repository failure gracefully setting errorMessage', () async {

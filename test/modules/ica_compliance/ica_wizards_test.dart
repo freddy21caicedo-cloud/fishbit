@@ -5,10 +5,13 @@ import 'package:fishbit_finance/modules/ica_compliance/presentation/screens/ica_
 import 'package:fishbit_finance/modules/ica_compliance/presentation/screens/ica_biosecurity_wizards.dart';
 
 void main() {
-  testWidgets('IcaCertificationScreen renders adaptive grid and opens F-01 Wizard', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 2.0;
+  testWidgets(
+      'IcaCertificationScreen renders pill navigation, "+" speed dial forms, Pinterest reports, and Semester Balance',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
       const ProviderScope(
@@ -20,20 +23,67 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Verify main screen elements
-    expect(find.text('Certificación y Normativa ICA'), findsOneWidget);
-    expect(find.text('F-01'), findsWidgets);
+    // 1. Subtítulo nuevo y eliminación de bentocard/pestañas antiguas
+    expect(find.text('Establecimiento Acuícola Bioseguro'), findsOneWidget);
+    expect(find.text('Certificación y Normativa ICA'), findsNothing);
+    expect(find.textContaining('Checklist'), findsNothing);
+    expect(find.textContaining('Inocuidad y Retiro'), findsNothing);
 
-    // Tap on Nuevo Registro for F-01 to open Wizard
-    final nuevoRegistroBtns = find.text('Nuevo Registro');
-    expect(nuevoRegistroBtns, findsWidgets);
+    // 2. Tres píldoras de navegación
+    expect(find.byKey(const Key('tab_ica_registros')), findsOneWidget);
+    expect(find.byKey(const Key('tab_ica_reportes')), findsOneWidget);
+    expect(find.byKey(const Key('tab_ica_inventario')), findsOneWidget);
 
-    await tester.tap(nuevoRegistroBtns.first);
+    // 3. Botón "+" Speed Dial despliega los 4 formularios sanitarios (incluyendo F-06 Limpieza)
+    final speedDialToggle = find.byKey(const Key('ica_speed_dial_toggle'));
+    expect(speedDialToggle, findsOneWidget);
+
+    await tester.tap(speedDialToggle);
     await tester.pumpAndSettle();
 
-    // Verify presence of the Wizard screen
+    expect(find.byKey(const Key('dial_ica_f01')), findsOneWidget);
+    expect(find.byKey(const Key('dial_ica_f02')), findsOneWidget);
+    expect(find.byKey(const Key('dial_ica_f03')), findsOneWidget);
+    expect(find.byKey(const Key('dial_ica_f06')), findsOneWidget);
+
+    // Abrir F-01 Wizard desde el menú "+"
+    await tester.tap(find.byKey(const Key('dial_ica_f01')));
+    await tester.pumpAndSettle();
     expect(find.byType(IngresoPersonalWizardScreen), findsOneWidget);
     expect(find.text('Control de Ingreso (F-01)'), findsOneWidget);
-    expect(find.text('PASO 1 DE 3: IDENTIFICACIÓN Y CARGO'), findsOneWidget);
+
+    // Volver a la pantalla principal
+    await tester.tap(find.byTooltip('Cerrar asistente'));
+    await tester.pumpAndSettle();
+
+    // Abrir F-06 Wizard desde el menú "+"
+    await tester.tap(speedDialToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dial_ica_f06')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LimpiezaDesinfeccionWizardScreen), findsOneWidget);
+    expect(find.text('Limpieza y Desinfección (F-06)'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Cerrar asistente'));
+    await tester.pumpAndSettle();
+
+    // 4. Pestaña "Generador de Reportes": Cuaderno consolidado arriba + grilla Pinterest
+    await tester.tap(find.byKey(const Key('tab_ica_reportes')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('card_cuaderno_consolidado')), findsOneWidget);
+    expect(find.byKey(const Key('btn_export_cuaderno')), findsOneWidget);
+    expect(find.byKey(const Key('btn_export_F-01')), findsOneWidget);
+    expect(find.byKey(const Key('btn_export_F-12')), findsOneWidget);
+    // El botón "+" no aparece fuera de Registros sanitarios
+    expect(find.byKey(const Key('ica_speed_dial_toggle')), findsNothing);
+
+    // 5. Pestaña "Inventario Semestral": Balance biológico
+    await tester.tap(find.byKey(const Key('tab_ica_inventario')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('BALANCE BIOLÓGICO SEMESTRAL'), findsOneWidget);
+    expect(find.byKey(const Key('btn_export_f08_semestral')), findsOneWidget);
+    expect(find.text('ECUACIÓN CONSOLIDADA DEL PERIODO (UNIDADES DE PECES)'), findsOneWidget);
   });
 }

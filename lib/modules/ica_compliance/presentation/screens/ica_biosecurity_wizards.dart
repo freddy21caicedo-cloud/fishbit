@@ -10,6 +10,7 @@ import 'package:fishbit_finance/modules/ponds_batches/presentation/providers/pon
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_vehiculo_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_necropsia_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_limpieza_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/presentation/providers/ica_compliance_provider.dart';
 import 'package:fishbit_finance/modules/ica_compliance/presentation/widgets/ica_step_wizard_scaffold.dart';
 
@@ -827,8 +828,8 @@ class _NecropsiaWizardScreenState extends ConsumerState<NecropsiaWizardScreen> {
   String? _selectedPondId;
   String _especie = 'Trucha Arcoíris';
   CivilDate _fecha = CivilDate.today();
-  bool _presenciaEctoparasitos = false;
-  bool _envioLaboratorio = false;
+  final bool _presenciaEctoparasitos = false;
+  final bool _envioLaboratorio = false;
   bool _isLoading = false;
 
   final List<String> _stepTitles = [
@@ -1091,6 +1092,487 @@ class _NecropsiaWizardScreenState extends ConsumerState<NecropsiaWizardScreen> {
                   ),
                 ),
               ],
+            ),
+          ],
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+// ============================================================================
+// 4. ASISTENTE PASO A PASO: LIMPIEZA Y DESINFECCIÓN DE ÁREAS (F-06 WIZARD)
+// ============================================================================
+class LimpiezaDesinfeccionWizardScreen extends ConsumerStatefulWidget {
+  const LimpiezaDesinfeccionWizardScreen({super.key});
+
+  static Future<void> open(BuildContext context) {
+    return Navigator.of(context, rootNavigator: true).push(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => const LimpiezaDesinfeccionWizardScreen(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<LimpiezaDesinfeccionWizardScreen> createState() => _LimpiezaDesinfeccionWizardScreenState();
+}
+
+class _LimpiezaDesinfeccionWizardScreenState extends ConsumerState<LimpiezaDesinfeccionWizardScreen> {
+  int _currentStep = 0;
+  final _formKey1 = GlobalKey<FormState>();
+
+  CivilDate _fecha = CivilDate.today();
+  AreaLimpiezaIca _tipoArea = AreaLimpiezaIca.pediluviosEntrada;
+  String _frecuencia = 'Diaria';
+
+  late final TextEditingController _horaCtrl;
+  late final TextEditingController _areaCtrl;
+  late final TextEditingController _procedimientoCtrl;
+  late final TextEditingController _desinfectanteCtrl;
+  late final TextEditingController _dosisCtrl;
+  late final TextEditingController _tiempoCtrl;
+  late final TextEditingController _responsableCtrl;
+  late final TextEditingController _observacionesCtrl;
+
+  bool _lavadoPrevioAgua = true;
+  bool _verificacionVisual = true;
+  bool _isLoading = false;
+
+  final List<String> _stepTitles = [
+    'Área y Frecuencia',
+    'Químico y Procedimiento',
+    'Verificación y Firma',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    _horaCtrl = TextEditingController(text: '$hh:$mm');
+    _areaCtrl = TextEditingController(text: AreaLimpiezaIca.pediluviosEntrada.label);
+    _procedimientoCtrl = TextEditingController(text: 'Lavado previo y recambio de solución desinfectante');
+    _desinfectanteCtrl = TextEditingController(text: 'Amonio Cuaternario 5ta Gen');
+    _dosisCtrl = TextEditingController(text: '400 ppm (4 ml/L)');
+    _tiempoCtrl = TextEditingController(text: '15');
+    final userName = ref.read(authProvider).currentUser?.nombre ?? '';
+    _responsableCtrl = TextEditingController(text: userName.isNotEmpty ? userName : 'Operario de Bioseguridad');
+    _observacionesCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _horaCtrl.dispose();
+    _areaCtrl.dispose();
+    _procedimientoCtrl.dispose();
+    _desinfectanteCtrl.dispose();
+    _dosisCtrl.dispose();
+    _tiempoCtrl.dispose();
+    _responsableCtrl.dispose();
+    _observacionesCtrl.dispose();
+    super.dispose();
+  }
+
+  void _applyAreaPreset(AreaLimpiezaIca area) {
+    setState(() {
+      _tipoArea = area;
+      _areaCtrl.text = area.label;
+      switch (area) {
+        case AreaLimpiezaIca.pediluviosEntrada:
+          _frecuencia = 'Diaria';
+          _procedimientoCtrl.text = 'Lavado de bandeja y recambio de solución desinfectante';
+          _desinfectanteCtrl.text = 'Amonio Cuaternario 5ta Gen';
+          _dosisCtrl.text = '400 ppm (4 ml/L)';
+          _tiempoCtrl.text = '15';
+          break;
+        case AreaLimpiezaIca.rodiluvioArco:
+          _frecuencia = 'Semanal';
+          _procedimientoCtrl.text = 'Drenaje de lodos, cepillado y recarga de solución';
+          _desinfectanteCtrl.text = 'Glutaraldehído 20% + Amonio';
+          _dosisCtrl.text = '400 ppm';
+          _tiempoCtrl.text = '10';
+          break;
+        case AreaLimpiezaIca.redesSalabardos:
+          _frecuencia = 'Por uso';
+          _procedimientoCtrl.text = 'Inmersión desinfectante post-faena y secado al sol';
+          _desinfectanteCtrl.text = 'Yodo Povidona Acuícola';
+          _dosisCtrl.text = '200 ppm';
+          _tiempoCtrl.text = '20';
+          break;
+        case AreaLimpiezaIca.bodegaAlimento:
+          _frecuencia = 'Semanal';
+          _procedimientoCtrl.text = 'Barrido en seco, limpieza de estibas y nebulización';
+          _desinfectanteCtrl.text = 'Amonio Cuaternario 5ta Gen';
+          _dosisCtrl.text = '250 ppm';
+          _tiempoCtrl.text = '15';
+          break;
+        case AreaLimpiezaIca.tanquesCuarentena:
+          _frecuencia = 'Por lote';
+          _procedimientoCtrl.text = 'Lavado a presión, desinfección de paredes y secado';
+          _desinfectanteCtrl.text = 'Hipoclorito de Sodio';
+          _dosisCtrl.text = '100 ppm';
+          _tiempoCtrl.text = '30';
+          break;
+        case AreaLimpiezaIca.equiposCosecha:
+          _frecuencia = 'Por uso';
+          _procedimientoCtrl.text = 'Lavado con detergente neutro e inmersión sanitaria';
+          _desinfectanteCtrl.text = 'Hipoclorito de Sodio';
+          _dosisCtrl.text = '150 ppm';
+          _tiempoCtrl.text = '15';
+          break;
+        case AreaLimpiezaIca.estanquesSecado:
+          _frecuencia = 'Por lote';
+          _procedimientoCtrl.text = 'Secado solar de fondo y encalado profiláctico';
+          _desinfectanteCtrl.text = 'Cal Agrícola / Hidratada';
+          _dosisCtrl.text = '150 g/m²';
+          _tiempoCtrl.text = '60';
+          break;
+        case AreaLimpiezaIca.otra:
+          break;
+      }
+    });
+  }
+
+  Future<void> _guardar() async {
+    if (_responsableCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Indica el responsable operativo del protocolo.'),
+          backgroundColor: AppColors.coralAction,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final auth = ref.read(authProvider);
+      final empresaId = auth.currentCompany?.id ?? auth.currentUser?.empresaId ?? 'c1000000-0000-0000-0000-000000000001';
+      final unidadId = auth.activeUnitId ?? auth.currentUser?.unidadAcuicolaId ?? empresaId;
+
+      final record = IcaLimpiezaRecord(
+        empresaId: empresaId,
+        unidadAcuicolaId: unidadId,
+        fecha: _fecha.toDateTime(),
+        hora: _horaCtrl.text.trim().isNotEmpty ? _horaCtrl.text.trim() : '07:30',
+        tipoArea: _tipoArea,
+        areaEspecifica: _areaCtrl.text.trim().isNotEmpty ? _areaCtrl.text.trim() : _tipoArea.label,
+        procedimientoRealizado: _procedimientoCtrl.text.trim().isNotEmpty
+            ? _procedimientoCtrl.text.trim()
+            : 'Lavado y desinfección operativa',
+        desinfectanteUtilizado: _desinfectanteCtrl.text.trim().isNotEmpty
+            ? _desinfectanteCtrl.text.trim()
+            : 'Amonio Cuaternario',
+        concentracionDosis: _dosisCtrl.text.trim().isNotEmpty ? _dosisCtrl.text.trim() : '400 ppm',
+        tiempoContactoMinutos: int.tryParse(_tiempoCtrl.text.trim()) ?? 15,
+        frecuencia: _frecuencia,
+        lavadoPrevioAgua: _lavadoPrevioAgua,
+        verificacionVisual: _verificacionVisual,
+        responsable: _responsableCtrl.text.trim(),
+        supervisadoPor: auth.currentUser?.nombre,
+        observaciones: _observacionesCtrl.text.trim().isNotEmpty ? _observacionesCtrl.text.trim() : null,
+      );
+
+      final ok = await ref.read(icaComplianceProvider.notifier).registerLimpieza(record);
+      if (mounted && ok) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Protocolo F-06 de limpieza y desinfección registrado con éxito.'),
+            backgroundColor: AppColors.greenBiomass,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _handleNext() {
+    if (_currentStep == 0) {
+      if (_formKey1.currentState != null && !_formKey1.currentState!.validate()) return;
+      setState(() => _currentStep = 1);
+    } else if (_currentStep == 1) {
+      if (_procedimientoCtrl.text.trim().isEmpty || _desinfectanteCtrl.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Completa el procedimiento y el desinfectante aplicado.'),
+            backgroundColor: AppColors.coralAction,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      setState(() => _currentStep = 2);
+    } else {
+      _guardar();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return IcaStepWizardScaffold(
+      title: 'Limpieza y Desinfección (F-06)',
+      subtitle: 'Protocolo Sanitario de Áreas, Redes y Equipos ICA Res. 20186',
+      icon: Icons.cleaning_services_rounded,
+      themeColor: AppColors.greenBiomass,
+      currentStep: _currentStep,
+      totalSteps: 3,
+      stepTitles: _stepTitles,
+      nextLabel: _currentStep == 2 ? 'Finalizar y Guardar F-06' : 'Continuar al Paso ${_currentStep + 2}',
+      isNextLoading: _isLoading,
+      onBack: () => setState(() => _currentStep = (_currentStep - 1).clamp(0, 2)),
+      onNext: _handleNext,
+      child: _buildCurrentStep(isDark),
+    );
+  }
+
+  Widget _buildCurrentStep(bool isDark) {
+    switch (_currentStep) {
+      case 0:
+        return Form(
+          key: _formKey1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'SELECCIONA EL ÁREA O EQUIPO INTERVENIDO',
+                style: AppTypography.labelMicro.copyWith(
+                  color: AppColors.greenBiomass,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: AreaLimpiezaIca.values.map((area) {
+                  final selected = _tipoArea == area;
+                  return ChoiceChip(
+                    label: Text(area.label),
+                    selected: selected,
+                    onSelected: (_) => _applyAreaPreset(area),
+                    selectedColor: AppColors.greenBiomass.withValues(alpha: 0.22),
+                    labelStyle: TextStyle(
+                      color: selected ? AppColors.greenBiomass : (isDark ? Colors.white70 : Colors.black87),
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              GlassFormField(
+                label: 'DETALLE DE ÁREA / EQUIPO *',
+                hint: 'Ej: Pediluvios acceso principal y cuarentena',
+                controller: _areaCtrl,
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: GlassDatePickerField(
+                      label: 'FECHA',
+                      initialDate: _fecha,
+                      onDateChanged: (d) => setState(() => _fecha = d),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: GlassFormField(
+                      label: 'HORA',
+                      hint: '07:30',
+                      controller: _horaCtrl,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'FRECUENCIA DEL PROTOCOLO',
+                style: AppTypography.labelMicro.copyWith(
+                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: ['Diaria', 'Por uso', 'Semanal', 'Quincenal', 'Por lote'].map((freq) {
+                  final isSel = _frecuencia == freq;
+                  return ChoiceChip(
+                    label: Text(freq),
+                    selected: isSel,
+                    onSelected: (_) => setState(() => _frecuencia = freq),
+                    selectedColor: AppColors.cyanWater.withValues(alpha: 0.22),
+                    labelStyle: TextStyle(
+                      color: isSel ? AppColors.cyanWater : (isDark ? Colors.white70 : Colors.black87),
+                      fontSize: 12,
+                      fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      case 1:
+        final presetsQuimicos = <(String, String)>[
+          ('Amonio Cuaternario 5ta Gen', '400 ppm (4 ml/L)'),
+          ('Glutaraldehído 20%', '250 ppm'),
+          ('Yodo Povidona Acuícola', '200 ppm'),
+          ('Hipoclorito de Sodio', '100 ppm'),
+          ('Cal Agrícola / Hidratada', '150 g/m²'),
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'INSUMO DESINFECTANTE Y DOSIFICACIÓN',
+              style: AppTypography.labelMicro.copyWith(
+                color: AppColors.greenBiomass,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: presetsQuimicos.map((preset) {
+                final active = _desinfectanteCtrl.text.trim() == preset.$1;
+                return ActionChip(
+                  label: Text(preset.$1),
+                  backgroundColor: active
+                      ? AppColors.greenBiomass.withValues(alpha: 0.22)
+                      : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04)),
+                  labelStyle: TextStyle(
+                    color: active ? AppColors.greenBiomass : (isDark ? Colors.white70 : Colors.black87),
+                    fontSize: 11.5,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _desinfectanteCtrl.text = preset.$1;
+                      _dosisCtrl.text = preset.$2;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            GlassFormField(
+              label: 'PRODUCTO / PRINCIPIO ACTIVO *',
+              hint: 'Ej: Amonio Cuaternario 5ta Gen',
+              controller: _desinfectanteCtrl,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: GlassFormField(
+                    label: 'CONCENTRACIÓN / DOSIS *',
+                    hint: '400 ppm (4 ml/L)',
+                    controller: _dosisCtrl,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: GlassFormField(
+                    label: 'CONTACTO (MIN)',
+                    hint: '15',
+                    controller: _tiempoCtrl,
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            GlassFormField(
+              label: 'PROCEDIMIENTO EJECUTADO *',
+              hint: 'Ej: Lavado previo a presión y recambio de solución',
+              controller: _procedimientoCtrl,
+              maxLines: 2,
+            ),
+          ],
+        );
+      case 2:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'VERIFICACIÓN DE BIOSEGURIDAD Y RESPONSABLE',
+              style: AppTypography.labelMicro.copyWith(
+                color: AppColors.greenBiomass,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 12),
+            GlassContainer(
+              borderRadius: 16,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              opacity: isDark ? 0.14 : 0.92,
+              child: Column(
+                children: [
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: AppColors.greenBiomass,
+                    title: const Text(
+                      'Lavado previo y remoción de materia orgánica',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Se retiró barro, biofilm o residuos antes de aplicar el desinfectante.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: _lavadoPrevioAgua,
+                    onChanged: (v) => setState(() => _lavadoPrevioAgua = v),
+                  ),
+                  const Divider(height: 1),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: AppColors.greenBiomass,
+                    title: const Text(
+                      'Verificación visual de área/equipo conforme',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Superficie limpia, solución activa y rotulación vigente.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: _verificacionVisual,
+                    onChanged: (v) => setState(() => _verificacionVisual = v),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            GlassFormField(
+              label: 'OPERARIO / RESPONSABLE DE EJECUCIÓN *',
+              hint: 'Ej: Carlos Andrés Pérez',
+              controller: _responsableCtrl,
+            ),
+            const SizedBox(height: 10),
+            GlassFormField(
+              label: 'OBSERVACIONES ADICIONALES (OPCIONAL)',
+              hint: 'Ej: Se renovó señalización del pediluvio principal',
+              controller: _observacionesCtrl,
+              maxLines: 2,
             ),
           ],
         );

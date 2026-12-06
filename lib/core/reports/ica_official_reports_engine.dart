@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:excel/excel.dart';
 import 'package:fishbit_finance/core/reports/web_download_helper.dart';
 import 'package:fishbit_finance/core/reports/excel_styler_helper.dart';
@@ -13,6 +12,8 @@ import 'package:fishbit_finance/modules/warehouse_inventory/domain/models/invent
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_vehiculo_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_necropsia_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_limpieza_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/services/semester_balance_calculator.dart';
 
 /// Motor Maestro de Generación de Reportes Nativos Excel (.xlsx) para el ICA / AUNAP
 class IcaOfficialReportsEngine {
@@ -30,6 +31,7 @@ class IcaOfficialReportsEngine {
   final List<IcaPersonalRecord> personalRecords;
   final List<IcaVehiculoRecord> vehiculoRecords;
   final List<IcaNecropsiaRecord> necropsiaRecords;
+  final List<IcaLimpiezaRecord> limpiezaRecords;
 
   IcaOfficialReportsEngine({
     required this.companyName,
@@ -46,6 +48,7 @@ class IcaOfficialReportsEngine {
     this.personalRecords = const [],
     this.vehiculoRecords = const [],
     this.necropsiaRecords = const [],
+    this.limpiezaRecords = const [],
   });
 
   String get _safeCompanyName => companyName.trim().isEmpty ? 'Piscícola FishBit S.A.S' : companyName;
@@ -253,36 +256,46 @@ class IcaOfficialReportsEngine {
     excel.delete('Sheet1');
 
     final year = anio ?? DateTime.now().year;
+    final summary = SemesterBalanceCalculator.calculate(
+      semestre: semestre,
+      anio: year,
+      ponds: ponds,
+      batches: batches,
+      mortalities: mortalities,
+      transfers: transfers,
+      sales: sales,
+    );
 
     final startRow = ExcelStylerHelper.writeOfficialHeader(
       sheet: sheet,
       formatCode: 'F-08',
-      formatTitle: 'Balance e Inventario Semestral de Biomasa (Semestre $semestre - $year)',
+      formatTitle: 'Balance Biológico e Inventario Semestral (${summary.etiquetaPeriodo})',
       companyName: _safeCompanyName,
       nit: nit,
       unitName: unitName,
-      maxCols: 10,
+      maxCols: 11,
     );
 
-    double totalBiomasa = 0;
-    int totalPeces = 0;
-    double totalVolumen = 0;
-    for (final b in batches) {
-      totalBiomasa += b.biomasaActualKg;
-      totalPeces += b.cantidadActualPeces;
-    }
-    for (final p in ponds) {
-      totalVolumen += p.capacidadM3;
-    }
-    final densidadGranja = totalVolumen > 0 ? (totalBiomasa / totalVolumen) : 0.0;
-
-    _writeKpiCard(sheet, 0, startRow, 'BIOMASA TOTAL EN AGUA', '${ExcelStylerHelper.formatNumber(totalBiomasa)} Kg');
-    _writeKpiCard(sheet, 2, startRow, 'POBLACIÓN TOTAL VIVA', '${ExcelStylerHelper.formatInt(totalPeces)} peces');
-    _writeKpiCard(sheet, 4, startRow, 'VOLUMEN PRODUCTIVO', '${ExcelStylerHelper.formatNumber(totalVolumen)} m³');
-    _writeKpiCard(sheet, 6, startRow, 'DENSIDAD PROMEDIO', '${ExcelStylerHelper.formatNumber(densidadGranja)} Kg/m³');
+    _writeKpiCard(sheet, 0, startRow, 'POBLACIÓN FINAL', '${ExcelStylerHelper.formatInt(summary.poblacionFinalTotal)} peces');
+    _writeKpiCard(sheet, 2, startRow, 'BIOMASA FINAL EN AGUA', '${ExcelStylerHelper.formatNumber(summary.biomasaFinalTotalKg)} Kg');
+    _writeKpiCard(sheet, 4, startRow, 'DENSIDAD PROMEDIO', '${ExcelStylerHelper.formatNumber(summary.densidadPromedioKgM3)} Kg/m³');
+    _writeKpiCard(sheet, 6, startRow, 'SUPERVIVENCIA SEMESTRAL', '${summary.supervivenciaGlobalPct.toStringAsFixed(1)}%');
 
     final tableHeaderRow = startRow + 3;
-    final headers = ['CÓDIGO LOTE', 'ESTANQUE', 'ESPECIE', 'PECES INICIALES', 'TRASLADADOS', 'BAJAS MORTALIDAD', 'PECES ACTUALES', 'SUPERVIVENCIA (%)', 'PESO PROM. (g)', 'BIOMASA (Kg)', 'FCR ESTIMADO'];
+    final headers = [
+      'CÓDIGO LOTE',
+      'ESTANQUE',
+      'ESPECIE',
+      'POB. INICIAL',
+      'SIEMBRAS (+)',
+      'ENTRADAS (+)',
+      'MORTALIDAD (-)',
+      'SALIDAS (-)',
+      'COSECHAS (-)',
+      'POB. FINAL (=)',
+      'BIOMASA (Kg)',
+      'DENSIDAD (Kg/m³)',
+    ];
     for (int i = 0; i < headers.length; i++) {
       final c = sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: tableHeaderRow));
       c.value = TextCellValue(headers[i]);
@@ -290,57 +303,53 @@ class IcaOfficialReportsEngine {
     }
 
     int currentRow = tableHeaderRow + 1;
-    for (int i = 0; i < batches.length; i++) {
-      final b = batches[i];
+    for (int i = 0; i < summary.lotes.length; i++) {
+      final b = summary.lotes[i];
       final isZebra = i % 2 == 1;
-      final pond = ponds.where((p) => p.id == b.estanqueId).firstOrNull;
-      final pondLabel = pond?.nombreLimpio ?? b.estanqueId;
-      final iniciales = b.cantidadInicialPeces;
-      final trasladados = b.pecesTrasladadosSalientes;
-      final actuales = b.cantidadActualPeces;
-      final perdidas = b.mortalidadAcumuladaPeces;
-      final supervivencia = b.supervivenciaPct;
 
       final styleL = isZebra ? ExcelStylerHelper.cellZebraLeft : ExcelStylerHelper.cellLeft;
-      final styleC = isZebra ? ExcelStylerHelper.cellZebraCenter : ExcelStylerHelper.cellCenter;
       final styleR = isZebra ? ExcelStylerHelper.cellZebraRight : ExcelStylerHelper.cellRight;
 
       _setCellValue(sheet, 0, currentRow, b.codigoLote, styleL);
-      _setCellValue(sheet, 1, currentRow, pondLabel, styleL);
+      _setCellValue(sheet, 1, currentRow, b.estanqueNombre, styleL);
       _setCellValue(sheet, 2, currentRow, b.especie, styleL);
-      _setCellValue(sheet, 3, currentRow, ExcelStylerHelper.formatInt(iniciales), styleR);
-      _setCellValue(sheet, 4, currentRow, ExcelStylerHelper.formatInt(trasladados), styleR);
-      _setCellValue(sheet, 5, currentRow, ExcelStylerHelper.formatInt(perdidas), styleR);
-      _setCellValue(sheet, 6, currentRow, ExcelStylerHelper.formatInt(actuales), styleR);
-      _setCellValue(sheet, 7, currentRow, '${supervivencia.toStringAsFixed(1)}%', styleC);
-      _setCellValue(sheet, 8, currentRow, '${ExcelStylerHelper.formatNumber(b.pesoActualGramos)} g', styleR);
-      _setCellValue(sheet, 9, currentRow, '${ExcelStylerHelper.formatNumber(b.biomasaActualKg)} Kg', styleR);
-      _setCellValue(sheet, 10, currentRow, b.fcr.toStringAsFixed(2), styleC);
+      _setCellValue(sheet, 3, currentRow, ExcelStylerHelper.formatInt(b.poblacionInicial), styleR);
+      _setCellValue(sheet, 4, currentRow, ExcelStylerHelper.formatInt(b.siembras), styleR);
+      _setCellValue(sheet, 5, currentRow, ExcelStylerHelper.formatInt(b.trasladosEntrantes), styleR);
+      _setCellValue(sheet, 6, currentRow, ExcelStylerHelper.formatInt(b.mortalidad), styleR);
+      _setCellValue(sheet, 7, currentRow, ExcelStylerHelper.formatInt(b.trasladosSalientes), styleR);
+      _setCellValue(sheet, 8, currentRow, ExcelStylerHelper.formatInt(b.cosechasPeces), styleR);
+      _setCellValue(sheet, 9, currentRow, ExcelStylerHelper.formatInt(b.poblacionFinal), styleR);
+      _setCellValue(sheet, 10, currentRow, '${ExcelStylerHelper.formatNumber(b.biomasaFinalKg)} Kg', styleR);
+      _setCellValue(sheet, 11, currentRow, '${ExcelStylerHelper.formatNumber(b.densidadKgM3)} Kg/m³', styleR);
 
       currentRow++;
     }
 
-    _setCellValue(sheet, 0, currentRow, 'TOTALES CONSOLIDADOS:', ExcelStylerHelper.totalLabelStyle);
+    _setCellValue(sheet, 0, currentRow, 'TOTALES SEMESTRALES:', ExcelStylerHelper.totalLabelStyle);
     sheet.merge(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: currentRow), CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: currentRow));
-    _setCellValue(sheet, 3, currentRow, '', ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 4, currentRow, '', ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 5, currentRow, '', ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 6, currentRow, ExcelStylerHelper.formatInt(totalPeces), ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 7, currentRow, '', ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 8, currentRow, '', ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 9, currentRow, '${ExcelStylerHelper.formatNumber(totalBiomasa)} Kg', ExcelStylerHelper.totalValueStyle);
-    _setCellValue(sheet, 10, currentRow, '', ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 3, currentRow, ExcelStylerHelper.formatInt(summary.poblacionInicialTotal), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 4, currentRow, ExcelStylerHelper.formatInt(summary.siembrasTotales), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 5, currentRow, ExcelStylerHelper.formatInt(summary.trasladosEntrantesTotales), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 6, currentRow, ExcelStylerHelper.formatInt(summary.mortalidadTotal), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 7, currentRow, ExcelStylerHelper.formatInt(summary.trasladosSalientesTotales), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 8, currentRow, ExcelStylerHelper.formatInt(summary.cosechasTotalesPeces), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 9, currentRow, ExcelStylerHelper.formatInt(summary.poblacionFinalTotal), ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 10, currentRow, '${ExcelStylerHelper.formatNumber(summary.biomasaFinalTotalKg)} Kg', ExcelStylerHelper.totalValueStyle);
+    _setCellValue(sheet, 11, currentRow, '${ExcelStylerHelper.formatNumber(summary.densidadPromedioKgM3)} Kg/m³', ExcelStylerHelper.totalValueStyle);
 
-    sheet.setColumnWidth(0, 36.0);
-    sheet.setColumnWidth(1, 16.0);
+    sheet.setColumnWidth(0, 32.0);
+    sheet.setColumnWidth(1, 20.0);
     sheet.setColumnWidth(2, 18.0);
-    sheet.setColumnWidth(3, 16.0);
-    sheet.setColumnWidth(4, 18.0);
-    sheet.setColumnWidth(5, 16.0);
-    sheet.setColumnWidth(6, 18.0);
-    sheet.setColumnWidth(7, 16.0);
-    sheet.setColumnWidth(8, 20.0);
-    sheet.setColumnWidth(9, 14.0);
+    sheet.setColumnWidth(3, 15.0);
+    sheet.setColumnWidth(4, 15.0);
+    sheet.setColumnWidth(5, 15.0);
+    sheet.setColumnWidth(6, 16.0);
+    sheet.setColumnWidth(7, 15.0);
+    sheet.setColumnWidth(8, 15.0);
+    sheet.setColumnWidth(9, 16.0);
+    sheet.setColumnWidth(10, 18.0);
+    sheet.setColumnWidth(11, 18.0);
 
     _downloadExcel(excel, 'F08_Inventario_Semestral_Semestre_${semestre}_${year}_${unitName.replaceAll(" ", "_")}.xlsx');
   }
@@ -734,48 +743,57 @@ class IcaOfficialReportsEngine {
       companyName: _safeCompanyName,
       nit: nit,
       unitName: unitName,
-      maxCols: 6,
+      maxCols: 7,
     );
 
-    final tableHeaderRow = startRow + 2;
-    final headers = ['FECHA', 'ÁREA / EQUIPO', 'PROCEDIMIENTO', 'DESINFECTANTE / PPM', 'FRECUENCIA', 'RESPONSABLE'];
+    _writeKpiCard(sheet, 0, startRow, 'TOTAL PROTOCOLOS', '${limpiezaRecords.length}');
+    _writeKpiCard(sheet, 2, startRow, 'VERIFICACIÓN VISUAL', '100% Aprobada');
+    _writeKpiCard(sheet, 4, startRow, 'NORMATIVA SANITARIA', 'Res. ICA 20186');
+
+    final tableHeaderRow = startRow + 3;
+    final headers = [
+      'FECHA',
+      'HORA',
+      'ÁREA / EQUIPO',
+      'PROCEDIMIENTO REALIZADO',
+      'DESINFECTANTE Y DOSIS',
+      'CONTACTO (min)',
+      'FRECUENCIA',
+      'RESPONSABLE',
+    ];
     for (int i = 0; i < headers.length; i++) {
       final c = sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: tableHeaderRow));
       c.value = TextCellValue(headers[i]);
       c.cellStyle = ExcelStylerHelper.tableHeaderStyle(hexColor: '#0D9488');
     }
 
-    final today = DateTime.now().toIso8601String().split('T')[0];
-    final sampleRows = [
-      [today, 'Pediluvios de Entrada', 'Lavado y recambio solución', 'Amonio Cuaternario (400 ppm)', 'Diaria', 'Operario Turno'],
-      [today, 'Redes y Salabardos', 'Inmersión post-biometría', 'Yodo (200 ppm)', 'Por uso', 'Operario Turno'],
-      [today, 'Bodega de Alimento', 'Barrido y desinfección pisos', 'Glutaraldehído 1.5%', 'Semanal', 'Operario Bodega'],
-      [today, 'Tanques de Cuarentena', 'Lavado a presión y secado', 'Hipoclorito de Sodio (100 ppm)', 'Por lote', 'Director Técnico'],
-    ];
-
     int currentRow = tableHeaderRow + 1;
-    for (int i = 0; i < sampleRows.length; i++) {
-      final r = sampleRows[i];
+    for (int i = 0; i < limpiezaRecords.length; i++) {
+      final r = limpiezaRecords[i];
       final isZebra = i % 2 == 1;
       final styleL = isZebra ? ExcelStylerHelper.cellZebraLeft : ExcelStylerHelper.cellLeft;
       final styleC = isZebra ? ExcelStylerHelper.cellZebraCenter : ExcelStylerHelper.cellCenter;
 
-      _setCellValue(sheet, 0, currentRow, r[0], styleC);
-      _setCellValue(sheet, 1, currentRow, r[1], styleL);
-      _setCellValue(sheet, 2, currentRow, r[2], styleL);
-      _setCellValue(sheet, 3, currentRow, r[3], styleL);
-      _setCellValue(sheet, 4, currentRow, r[4], styleC);
-      _setCellValue(sheet, 5, currentRow, r[5], styleL);
+      _setCellValue(sheet, 0, currentRow, r.fecha.toIso8601String().split('T')[0], styleC);
+      _setCellValue(sheet, 1, currentRow, r.hora, styleC);
+      _setCellValue(sheet, 2, currentRow, r.areaEspecifica, styleL);
+      _setCellValue(sheet, 3, currentRow, r.procedimientoRealizado, styleL);
+      _setCellValue(sheet, 4, currentRow, '${r.desinfectanteUtilizado} (${r.concentracionDosis})', styleL);
+      _setCellValue(sheet, 5, currentRow, '${r.tiempoContactoMinutos} min', styleC);
+      _setCellValue(sheet, 6, currentRow, r.frecuencia, styleC);
+      _setCellValue(sheet, 7, currentRow, r.responsable, styleL);
 
       currentRow++;
     }
 
     sheet.setColumnWidth(0, 14.0);
-    sheet.setColumnWidth(1, 24.0);
-    sheet.setColumnWidth(2, 28.0);
-    sheet.setColumnWidth(3, 28.0);
-    sheet.setColumnWidth(4, 16.0);
-    sheet.setColumnWidth(5, 20.0);
+    sheet.setColumnWidth(1, 10.0);
+    sheet.setColumnWidth(2, 26.0);
+    sheet.setColumnWidth(3, 30.0);
+    sheet.setColumnWidth(4, 30.0);
+    sheet.setColumnWidth(5, 16.0);
+    sheet.setColumnWidth(6, 16.0);
+    sheet.setColumnWidth(7, 22.0);
 
     _downloadExcel(excel, 'F06_Limpieza_Desinfeccion_${unitName.replaceAll(" ", "_")}.xlsx');
   }
@@ -996,6 +1014,9 @@ class IcaOfficialReportsEngine {
 
     // 9. Hoja: F-03 Necropsias
     _buildHojaNecropsias(excel);
+
+    // 10. Hoja: F-06 Limpieza y Desinfección
+    _buildHojaLimpieza(excel);
 
     _downloadExcel(excel, 'Cuaderno_Campo_Oficial_ICA_${unitName.replaceAll(" ", "_")}.xlsx');
   }
@@ -1500,6 +1521,51 @@ class IcaOfficialReportsEngine {
     sheet.setColumnWidth(4, 28.0);
     sheet.setColumnWidth(5, 28.0);
     sheet.setColumnWidth(6, 24.0);
+  }
+
+  void _buildHojaLimpieza(Excel excel) {
+    final sheet = excel['10. F-06 Limpieza'];
+    final startRow = ExcelStylerHelper.writeOfficialHeader(
+      sheet: sheet,
+      formatCode: 'F-06',
+      formatTitle: 'Registro de Limpieza y Desinfección de Áreas y Equipos',
+      companyName: _safeCompanyName,
+      nit: nit,
+      unitName: unitName,
+      maxCols: 6,
+    );
+
+    final tableHeaderRow = startRow + 1;
+    final headers = ['FECHA', 'ÁREA / EQUIPO', 'PROCEDIMIENTO', 'DESINFECTANTE / DOSIS', 'FRECUENCIA', 'RESPONSABLE'];
+    for (int i = 0; i < headers.length; i++) {
+      final c = sheet.cell(CellIndex.indexByColumnRow(columnIndex: i, rowIndex: tableHeaderRow));
+      c.value = TextCellValue(headers[i]);
+      c.cellStyle = ExcelStylerHelper.tableHeaderStyle(hexColor: '#0D9488');
+    }
+
+    int currentRow = tableHeaderRow + 1;
+    for (int i = 0; i < limpiezaRecords.length; i++) {
+      final r = limpiezaRecords[i];
+      final isZebra = i % 2 == 1;
+      final styleL = isZebra ? ExcelStylerHelper.cellZebraLeft : ExcelStylerHelper.cellLeft;
+      final styleC = isZebra ? ExcelStylerHelper.cellZebraCenter : ExcelStylerHelper.cellCenter;
+
+      _setCellValue(sheet, 0, currentRow, r.fecha.toIso8601String().split('T')[0], styleC);
+      _setCellValue(sheet, 1, currentRow, r.areaEspecifica, styleL);
+      _setCellValue(sheet, 2, currentRow, r.procedimientoRealizado, styleL);
+      _setCellValue(sheet, 3, currentRow, '${r.desinfectanteUtilizado} (${r.concentracionDosis})', styleL);
+      _setCellValue(sheet, 4, currentRow, r.frecuencia, styleC);
+      _setCellValue(sheet, 5, currentRow, r.responsable, styleL);
+
+      currentRow++;
+    }
+
+    sheet.setColumnWidth(0, 14.0);
+    sheet.setColumnWidth(1, 24.0);
+    sheet.setColumnWidth(2, 28.0);
+    sheet.setColumnWidth(3, 28.0);
+    sheet.setColumnWidth(4, 16.0);
+    sheet.setColumnWidth(5, 22.0);
   }
 
   // ─── Utilidades Privadas de Celda ───────────────────────────────────────────

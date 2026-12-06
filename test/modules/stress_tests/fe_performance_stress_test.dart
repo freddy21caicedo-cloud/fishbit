@@ -24,6 +24,7 @@ import 'package:fishbit_finance/modules/ica_compliance/domain/repositories/ica_c
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_personal_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_vehiculo_record.dart';
 import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_necropsia_record.dart';
+import 'package:fishbit_finance/modules/ica_compliance/domain/models/ica_limpieza_record.dart';
 import '../../helpers/test_auth_helper.dart';
 
 // Mock throwing repository for Ponds Future.wait resilience
@@ -231,11 +232,15 @@ class FailingIcaRepository implements IcaComplianceRepository {
   @override
   Future<List<IcaNecropsiaRecord>> getNecropsiaRecords({required String empresaId, required String unidadId}) async => [];
   @override
+  Future<List<IcaLimpiezaRecord>> getLimpiezaRecords({required String empresaId, required String unidadId}) async => [];
+  @override
   Future<bool> savePersonalRecord(IcaPersonalRecord record) async => true;
   @override
   Future<bool> saveVehiculoRecord(IcaVehiculoRecord record) async => true;
   @override
   Future<bool> saveNecropsiaRecord(IcaNecropsiaRecord record) async => true;
+  @override
+  Future<bool> saveLimpiezaRecord(IcaLimpiezaRecord record) async => true;
 }
 
 void main() {
